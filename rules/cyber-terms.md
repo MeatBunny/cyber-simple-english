@@ -8,8 +8,8 @@ This table is ours, not the ASD dictionary. Rules 1.5, 1.8, and 1.12 permit doma
 
 Three rules apply to every table:
 
-- A replacement must keep the full meaning: the data, the direction, the boundary, and the mechanism. If the plain word loses a part of the meaning, keep the term.
-- Never change a product name, a standard name, a framework name, or a label in a tool. "Privilege Escalation" in MITRE ATT&CK and "Cloud Security Posture Management" stay as written. If a label in a tool uses a word that this file replaces, keep the label in quotation marks and use the word from this file for the general idea: "Open the "Whitelist" page and add the domain to the allowlist."
+- A replacement must keep the full meaning: the data, the direction, the boundary, and the mechanism. If the plain word loses part of the meaning, keep the term. Preserve protocol direction (request to response) and idiomatic security phrasing ("when logs rotate or timestamps are disputed", not "when you question a timestamp").
+- Never change a product name, a standard name, a framework name, a taxonomy noun, or a label in a tool. "Privilege Escalation", "Defense Evasion", "tactics", and "techniques" in MITRE ATT&CK stay as written. Preserve source first-mention expansions of core domain terms (for example, "Portable Executable (PE)"). Keep standard practitioner compounds whose plain replacements lose precision: `UDP payload`, `TCP payload`, `timestamp manipulation`, `world-readable`, `memory dump`, `wordlist`, and `SSO/SAML`. If a label in a tool uses a word that this file replaces, keep the label in quotation marks and use the word from this file for the general idea: "Open the "Whitelist" page and add the domain to the allowlist."
 - These words are permitted as a noun and as a verb: patch, scan, log, quarantine, triage, exploit, compromise, beacon. This is an exception of this project to rules 1.7 and 1.13.
 
 ## Contents
@@ -27,7 +27,7 @@ Three rules apply to every table:
 
 Three readers exist. The default reader is the practitioner.
 
-The practitioner works in security and knows the terms, the abbreviations, and the metaphor terms (honeypot, red team) of the field. For the practitioner, add no definition and no expansion.
+The practitioner works in security and knows the terms, the abbreviations, and the metaphor terms (honeypot, red team) of the field. For the practitioner, add no new definition and no new expansion. If the source already expands a core domain term at first mention, keep that expansion.
 
 The two other readers get different text:
 
@@ -105,11 +105,11 @@ Keep these terms. Define a term only for a learner. For a layperson, the definit
 
 These terms need no definition for any reader: firewall, antivirus, password.
 
-These technical verbs are permitted (rule 1.12): block, isolate, quarantine, patch, scan, log, deploy, detect, investigate, triage, escalate, exploit, compromise, exfiltrate, pivot, beacon.
+These technical verbs are permitted (rule 1.12): block, isolate, quarantine, patch, scan, log, deploy, detect, investigate, triage, escalate, exploit, compromise, exfiltrate, pivot, beacon. In Practitioner Plain mode, `hunt` ("hunt for") is also permitted.
 
 ## Abbreviations
 
-The abbreviations in this table are standard in the field. Write them with no full term for a practitioner.
+The abbreviations in this table are standard in the field. Write them with no added full term for a practitioner. If the source already expands a core domain term at first mention, keep it.
 
 1. Use the form in this table. Write `C2`, not `C&C` or `CnC`.
 2. For the plural, add "s" with no apostrophe: `IOCs`, `TTPs`.
@@ -162,7 +162,7 @@ Each term below has two senses, or a near-synonym that means a different thing. 
 | Term | Ruling |
 |---|---|
 | event, alert, incident | Three different things. Do not use one word for another. |
-| alert (verb) | Alert is a noun. A rule "raises an alert". A person "tells" a person. |
+| alert (verb) | In Strict mode, alert is a noun ("a rule raises an alert"). In Practitioner Plain mode, "alert on" is permitted for detection rules. A person "tells" a person. |
 | attacker, threat actor, adversary | Use one of these words for the same person or group in a document. Use attacker by default. Use threat actor for a tracked group. Use adversary for the simulated attacker in an exercise. |
 | vulnerability, weakness | A vulnerability is one fault in one product (a CVE). A weakness is a type of fault (a CWE). Do not write flaw, hole, or bug for one of them. A bug is a fault that has no security effect. Do not use vulnerability for intended behavior. |
 | threat, vulnerability, risk | A threat is the possible cause of harm. A vulnerability is the fault. A risk is the likelihood and the effect together. Do not use one word for another. |
@@ -184,10 +184,10 @@ Each term below has two senses, or a near-synonym that means a different thing. 
 | compromise | Name the item that was compromised. If the source gives the method, name the method. Do not use the word for an agreement between two positions. |
 | contain | In a step, name the action: "Isolate the host", "Disable the account", "Block the domain". Containment is the name of the phase. |
 | detect | A tool or a rule detects. A person finds. |
-| hunt (verb) | "Threat hunting" is the technical noun. For the action, write "search for". |
+| hunt (verb) | "Threat hunting" is the technical noun. In Practitioner Plain mode, "hunt for" is permitted. In Strict or Learner mode, write "search for". |
 | pivot | The attacker sense only: "The attacker pivoted from the web server to the database server." The verb "pivot" and the noun "lateral movement" name the same action. For an analyst, write "search for other records with the same value". For a change of plan, write "change". The word is also permitted in the term "pivot table". |
 | sinkhole (verb) | Write "redirect the domain to the sinkhole". |
-| payload | Use it for the attack sense only. For the network sense, write "request body" or "packet data". |
+| payload | Permitted in the attack sense and for L4 packet payloads (`UDP payload`, `TCP payload`, `ICMP payload`). For HTTP bodies, write "request body" or "response body". |
 | endpoint | A device with an agent on it, or a URL of an API. Use one sense in a document. Write "device" or "API endpoint" for the other. |
 | hacker, hack | Write attacker and attack. The words are permitted in a name ("Certified Ethical Hacker", "hackathon"). |
 | zero trust | Permitted as the name of the architecture only. Do not use it as a claim about a product. |

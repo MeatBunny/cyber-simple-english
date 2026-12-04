@@ -41,7 +41,7 @@ The output style is optional. Select it in `/config` under **Output style**, or 
 {"outputStyle": "cyber-simple-english:cyber-simple-english"}
 ```
 
-To exclude files from the file check, set `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` to a list of glob patterns for absolute paths. Separate the patterns with `:` (on Windows, with `;`). To stop the file check, set the variable to `*`.
+To exclude files from the file check, set `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` to a list of glob patterns for absolute paths. Separate the patterns with `:` (on Windows, with `;`). To stop the file check, set the variable to `*`. To enable Strict STE synonym-rotation checks (`check`/`verify`/`confirm`/`validate`/`ensure`) in the file hook, set `CYBER_SIMPLE_ENGLISH_STRICT=1`.
 
 ### OpenAI Codex
 
@@ -110,7 +110,7 @@ Ask the agent for technical writing, or say "rewrite this with cyber-simple-engl
 
 ## Lint a file without an agent
 
-`evals/ste_lint.py` counts the violations of the writing rules. `tools/ste-dictionary/ste_dict_lint.py` counts the security terms to replace. The start of each file gives the usage and the limits.
+`evals/ste_lint.py` counts the violations of the writing rules (pass `--strict` to also enforce Strict STE verification-verb rotation). `tools/ste-dictionary/ste_dict_lint.py` counts the security terms to replace. The start of each file gives the usage and the limits.
 
 `ste_dict_lint.py` can also count the words that the STE dictionary does not approve. The repository cannot include the dictionary, so you must build the word lists from your own copy of the standard. ASD supplies the Issue 9 PDF at no cost on [request](https://www.asd-ste100.org/request.html). The commands below need `pdftotext`. The file names in the commands are fixed.
 

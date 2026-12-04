@@ -7,7 +7,9 @@ This table is ours, not the ASD dictionary. It maps the words AI-generated docs 
 | leverage, utilize | use |
 | in order to | to |
 | prior to | before |
-| ensure | make sure that |
+| ensure | confirm, verify, check, or determine in Plain mode (never replace `confirm` with `verify`). Use `make sure that` in Strict mode. |
+| `verify whether` | check whether, determine whether |
+| verify [unexpected/anomalous/malicious indicator] | identify, locate, look for |
 | it is worth noting that | (delete) |
 | it's important to | (delete, then state the fact) |
 | simply, just, easily, seamless, seamlessly, effortlessly | (delete) |
@@ -56,3 +58,20 @@ This table is ours, not the ASD dictionary. It maps the words AI-generated docs 
 | bustling | busy |
 | that being said, notwithstanding | but |
 | I hope this helps, let's dive in | (delete) |
+| closed-loop | gloss on first use, or write plain phrasing ("re-test from the analyst host to confirm that the block works") |
+
+## Verification and inspection verbs (Plain mode)
+
+In Plain practitioner mode, choose precise verbs by intent instead of locking onto `verify` or repeating "make sure that":
+
+- Permitted verbs: `verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, and `observe`.
+- Never replace `confirm` with `verify`.
+- Ban `verify whether`. Write "check whether" or "determine whether".
+- Ban "verify [anomalous indicator]". Write "identify", "locate", or "look for".
+- Avoid back-to-back "Verify ... Verify that ..." sentences. Do not end more than half of your steps with "Verify that ...".
+- In Strict mode, follow the dictionary rulings in `references/strict-vocabulary.md` (`make sure that`, `examine`, `measure`, `do a check of`).
+
+## Prepositions and impersonal phrasing (Plain mode)
+
+- `with` vs `using` or `via`: prefer `with` by default. If `with` clusters three or more times across two adjacent sentences, or sounds awkward before a command, use `using` or `via` or rewrite the clause. In Strict mode, use `with` and no "-ing" verbs.
+- Impersonal remediation scope: prefer impersonal phrasing ("that are no longer required" instead of "that you no longer need") in hardening and cleanup scope.

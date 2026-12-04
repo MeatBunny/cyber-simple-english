@@ -1,7 +1,11 @@
 import json, os, pathlib, subprocess, sys, tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 HOOK = HERE / "lint_hook.py"
-CLEAN = {"CLAUDE_CONFIG_DIR": "/nonexistent/claude-config", "CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": ""}
+CLEAN = {
+    "CLAUDE_CONFIG_DIR": "/nonexistent/claude-config",
+    "CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": "",
+    "CYBER_SIMPLE_ENGLISH_STRICT": "",
+}
 SLOP = "You should simply leverage the robust tool, making it seamless.\n"
 
 def run(event, env=None):
@@ -111,6 +115,37 @@ def test_stop_does_not_count_sentences():
 def test_stop_is_silent_on_a_good_reply():
     code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": "The build failed because the disk was full. Free 2 GB and run it again."})
     assert code == 0 and out.strip() == "", (code, out)
+
+def test_post_tool_use_flags_unicode_dash_in_heading_and_allows_ascii_double_hyphen():
+    with tempfile.TemporaryDirectory() as d:
+        good = pathlib.Path(d, "good.md")
+        good.write_text("## Phase 1 -- Setup\n\nRun the scan for 5-10 seconds.\n", encoding="utf-8")
+        assert run(post(str(good)))[0] == 0
+        bad = pathlib.Path(d, "bad.md")
+        bad.write_text("## Phase 1 \u2014 Setup\n\nRun the scan.\n", encoding="utf-8")
+        code, out, err = run(post(str(bad)))
+    assert code == 2 and "line 1, em_dash:" in err, (code, err)
+
+def test_post_tool_use_allows_plain_verification_verbs_and_enforces_strict_env():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "lab.md")
+        path.write_text("Confirm that the service starts. Check the log for errors.\n", encoding="utf-8")
+        assert run(post(str(path)))[0] == 0
+        code, out, err = run(post(str(path)), env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"})
+    assert code == 2 and "synonym_rotation: Check (check-verify)" in err, (code, err)
+
+def test_post_tool_use_flags_verify_whether_and_shell_placeholders():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "steps.md")
+        path.write_text(
+            "Verify whether SSH listens.\n\n```bash\nssh <user>@<host> </dev/null\n```\n",
+            encoding="utf-8",
+        )
+        code, out, err = run(post(str(path)))
+    assert code == 2, (code, err)
+    assert "line 1, bad_verify_phrase: Verify whether" in err, err
+    assert "line 4, shell_placeholder: <user>" in err, err
+    assert "line 4, shell_placeholder: <host>" in err, err
 
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)

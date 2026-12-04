@@ -1,6 +1,6 @@
 {
   "name": "cyber-simple-english",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Write clear, unambiguous cybersecurity documentation and training content, based on the rules of ASD-STE100 Simplified Technical English: short sentences, one word one meaning, active voice, condition before command, no definitions that a security reader does not need.",
   "author": {
     "name": "meatbunny"

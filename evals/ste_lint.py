@@ -3,8 +3,10 @@
 
 Counts mechanical violations that a regex can catch: sentence length,
 contractions, banned modals, perfect tenses, "-ing" clauses, semicolons,
-em-dashes, Latin abbreviations, slop words, trailing conditions, synonym
-rotation.
+Unicode em/en-dashes (including in headings and numeric ranges) and spaced
+prose dashes, Latin abbreviations, slop words, trailing conditions,
+"verify whether", angle-bracket placeholders in fenced shell code blocks,
+and synonym rotation.
 
 Known ceiling: this is a regex pass, not a grammar parser. It undercounts
 (no passive-voice detection, no part-of-speech checks) and it can miscount
@@ -14,6 +16,7 @@ verdict. No tool can guarantee STE compliance.
 
 Usage:
   python3 ste_lint.py --type procedural file.md
+  python3 ste_lint.py --type descriptive --strict file.md
   cat text.md | python3 ste_lint.py --type descriptive -
   python3 ste_lint.py --self-test
 """
@@ -58,21 +61,88 @@ SLOP = slop_pattern()
 # prefix pattern, whose backtracking was quadratic on long sentences
 # (a punctuation-free 8,000-word input took ~7s; now sub-millisecond).
 TRAILING_COND = re.compile(r"\s(if|when)\s", re.I)
-DASH = re.compile(r"—|(?<!\d)–(?!\d)|(?<= )--(?= )|(?<=[^\s\d]{2}) - (?=[^\s\d]{2})")
+UNICODE_DASH = re.compile(r"\u2014|\u2013")
+ASCII_PROSE_DASH = re.compile(r"(?<= )--(?= )|(?<=[^\s\d]{2}) - (?=[^\s\d]{2})")
+DASH = re.compile(r"\u2014|\u2013|(?<= )--(?= )|(?<=[^\s\d]{2}) - (?=[^\s\d]{2})")
+BAD_VERIFY = re.compile(r"\bverif(?:y|ies|ied|ying)\s+whether\b", re.I)
 ROTATION_SETS = [
-    ("check-verify", re.compile(r"\b(check|verify|confirm|validate|ensure)\w*\b", re.I)),
     ("config-settings", re.compile(r"\b(config|configuration|settings)\b", re.I)),
 ]
+STRICT_ROTATION_SETS = ROTATION_SETS + [
+    ("check-verify", re.compile(r"\b(check|verify|confirm|validate|ensure)\w*\b", re.I)),
+]
+SHELL_LANGS = {"bash", "sh", "shell", "zsh", "console", "powershell", "pwsh", "ps1"}
+FENCE_BACKTICK = re.compile(r"^[ \t]*(`{3,})([^`\n]*)$")
+FENCE_TILDE = re.compile(r"^[ \t]*(~{3,})([^\n]*)$")
+SHELL_PLACEHOLDER = re.compile(r"(?<![<\\A-Za-z0-9_])<([A-Za-z][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)*)>")
+SHELL_HEX_ADDR_PREFIX = re.compile(r"(?:^|\s)(?:0x)?[0-9a-fA-F]{4,}\s+$")
+SHELL_LITERAL_TOKENS = {"none", "defunct", "unknown", "stdin", "stdout", "stderr", "br", "hr"}
 LIMITS = {"procedural": 20, "descriptive": 25}
 
 
+def _parse_fences(text):
+    """Split lines into prose lines (code fences blanked) and shell-fence blocks.
+
+    Every input line maps to one output line so 1-based line numbers stay exact.
+    """
+    lines = text.replace("\r\n", "\n").split("\n")
+    out = []
+    shell_blocks = []
+    in_fence = None  # (char, length, lang, block_lines)
+    for idx, line in enumerate(lines, start=1):
+        if in_fence is None:
+            m = FENCE_BACKTICK.match(line) or FENCE_TILDE.match(line)
+            if m:
+                marker, info = m.group(1), m.group(2).strip()
+                lang = info.split()[0].lower() if info else ""
+                in_fence = (marker[0], len(marker), lang, [])
+                out.append(" ")
+            else:
+                out.append(line)
+        else:
+            ch, length, lang, block_lines = in_fence
+            if re.match(rf"^[ \t]*{re.escape(ch)}{{{length},}}[ \t]*$", line):
+                if lang in SHELL_LANGS:
+                    shell_blocks.append(block_lines)
+                in_fence = None
+            elif lang in SHELL_LANGS:
+                block_lines.append((idx, line))
+            out.append(" ")
+    if in_fence is not None and in_fence[2] in SHELL_LANGS:
+        shell_blocks.append(in_fence[3])
+    return "\n".join(out), shell_blocks
+
+
+def strip_code_spans(text):
+    """Remove fenced code blocks and inline code spans while keeping headings and newlines."""
+    prose, _ = _parse_fences(text)
+    prose = re.sub(r"(?<!`)(``+)(?!`)[^\n]+?(?<!`)\1(?!`)", " CODESPAN ", prose)  # multi-backtick spans
+    return re.sub(r"`[^`\n]+`", " CODESPAN ", prose)  # one word per Rule 8.6
+
+
+def shell_placeholders(text):
+    """Yield (placeholder_text, line_number) for <placeholder> tokens in shell fences."""
+    _, shell_blocks = _parse_fences(text)
+    for block_lines in shell_blocks:
+        block_lower = "\n".join(line for _, line in block_lines).lower()
+        for lineno, line in block_lines:
+            if line.lstrip().startswith("#"):
+                continue
+            for m in SHELL_PLACEHOLDER.finditer(line):
+                name = m.group(1)
+                if name.lower() in SHELL_LITERAL_TOKENS or f"</{name.lower()}>" in block_lower:
+                    continue
+                if SHELL_HEX_ADDR_PREFIX.search(line[:m.start()]):
+                    continue
+                yield m.group(0), lineno
+
+
 def strip_code(text):
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
-    text = re.sub(r"`[^`\n]+`", " CODESPAN ", text)  # one word per Rule 8.6
-    text = re.sub(r"^#+\s.*$", " ", text, flags=re.M)  # headings exempt (titles, 8.6)
+    text = strip_code_spans(text)
+    text = re.sub(r"^#+[ \t].*$", " ", text, flags=re.M)  # headings exempt (titles, 8.6)
     text = re.sub(r"https?://\S+", " URL ", text)
-    text = re.sub(r"^\s*\|[\s:|-]+\|\s*$", " ", text, flags=re.M)  # table separator rows
-    text = re.sub(r"^\s*\|(.*)\|\s*$", lambda m: ". ".join(c.strip() for c in m.group(1).split("|") if c.strip()) + ". ", text, flags=re.M)  # each cell is its own unit, still linted
+    text = re.sub(r"^[ \t]*\|[ \t:|-]+\|[ \t]*$", " ", text, flags=re.M)  # table separator rows
+    text = re.sub(r"^[ \t]*\|(.*)\|[ \t]*$", lambda m: ". ".join(c.strip() for c in m.group(1).split("|") if c.strip()) + ". ", text, flags=re.M)  # each cell is its own unit, still linted
     return text
 
 
@@ -83,7 +153,7 @@ def sentences(text):
     return [p.strip() for p in parts if len(p.strip().split()) >= 2]
 
 
-def lint_detail(text, text_type):
+def lint_detail(text, text_type, strict=False):
     """Every hit lint() counts, with its matched text and line number.
 
     strip_code() keeps every original newline (it blanks or rewrites text in
@@ -94,12 +164,13 @@ def lint_detail(text, text_type):
     the same sentence text twice for two different source positions in a
     single lint pass (each split fragment keeps its surrounding words).
     """
+    prose_with_headings = strip_code_spans(text)
     body = strip_code(text)
     limit = LIMITS[text_type]
     hits = []
 
-    def add(category, m, snippet=None):
-        line = body.count("\n", 0, m.start()) + 1
+    def add(category, m, snippet=None, source=body):
+        line = source.count("\n", 0, m.start()) + 1
         hits.append({"category": category, "text": (snippet or m.group(0)).strip(), "line": line})
 
     def locate(sentence, search_from):
@@ -109,7 +180,7 @@ def lint_detail(text, text_type):
 
     def add_sentence(category, sentence, start):
         line = body.count("\n", 0, start) + 1
-        text_out = sentence if len(sentence) <= 80 else sentence[:80] + "…"
+        text_out = sentence if len(sentence) <= 80 else sentence[:80] + "..."
         hits.append({"category": category, "text": text_out, "line": line})
 
     pos = 0
@@ -135,13 +206,20 @@ def lint_detail(text, text_type):
         add("ing_clause", m)
     for m in re.finditer(";", body):
         add("semicolon", m)
-    for m in DASH.finditer(body):
+    for m in UNICODE_DASH.finditer(prose_with_headings):
+        add("em_dash", m, source=prose_with_headings)
+    for m in ASCII_PROSE_DASH.finditer(body):
         add("em_dash", m)
     for m in LATIN.finditer(body):
         add("latin_abbrev", m)
     for m in SLOP.finditer(body):
         add("slop_word", m)
-    for name, rx in ROTATION_SETS:
+    for m in BAD_VERIFY.finditer(body):
+        add("bad_verify_phrase", m)
+    for token, lineno in shell_placeholders(text):
+        hits.append({"category": "shell_placeholder", "text": token, "line": lineno})
+    rotation_sets = STRICT_ROTATION_SETS if strict else ROTATION_SETS
+    for name, rx in rotation_sets:
         seen = {}
         for m in rx.finditer(body):
             stem = m.group(1).lower().rstrip("s")
@@ -152,7 +230,8 @@ def lint_detail(text, text_type):
     return sorted(hits, key=lambda h: h["line"])
 
 
-def lint(text, text_type):
+def lint(text, text_type, strict=False):
+    prose_with_headings = strip_code_spans(text)
     body = strip_code(text)
     sents = sentences(body)
     limit = LIMITS[text_type]
@@ -164,9 +243,11 @@ def lint(text, text_type):
     counts["perfect_tense"] = len([m for m in PERFECT.finditer(body)])
     counts["ing_clause"] = len(ING_CLAUSE.findall(body))
     counts["semicolon"] = body.count(";")
-    counts["em_dash"] = len(DASH.findall(body))
+    counts["em_dash"] = len(UNICODE_DASH.findall(prose_with_headings)) + len(ASCII_PROSE_DASH.findall(body))
     counts["latin_abbrev"] = len(LATIN.findall(body))
     counts["slop_word"] = len(SLOP.findall(body))
+    counts["bad_verify_phrase"] = len(BAD_VERIFY.findall(body))
+    counts["shell_placeholder"] = sum(1 for _ in shell_placeholders(text))
     def trailing_cond(s):
         m = TRAILING_COND.search(s)
         if not m:
@@ -179,7 +260,8 @@ def lint(text, text_type):
 
     counts["trailing_condition"] = sum(1 for s in sents if trailing_cond(s))
     rotation = 0
-    for _, rx in ROTATION_SETS:
+    rotation_sets = STRICT_ROTATION_SETS if strict else ROTATION_SETS
+    for _, rx in rotation_sets:
         stems = {m.group(1).lower().rstrip("s") for m in rx.finditer(body)}
         if len(stems) > 1:
             rotation += len(stems) - 1
@@ -233,17 +315,45 @@ LABEL_LIST_FIXTURE = """\
 - Privacy controls and consent management
 """
 
-# Only the first three dashes must be flagged as logic junctions.
-DASH_FIXTURE = """The deploy failed — the disk was full.
+# Unicode em/en-dashes everywhere (including headings and numeric ranges) and
+# spaced ASCII prose dashes must flag; ASCII -- in headings, ASCII ranges,
+# CLI flags, math, and list markers must pass.
+DASH_FIXTURE = """## Phase 1 -- Setup
+## Phase 2 \u2014 Recon
+## Phase 3 \u2013 Containment
+The deploy failed \u2014 the disk was full.
 The upload failed -- the token expired.
 The retry failed - the port was closed.
 Do not use --force against production.
 The window is 5 - 10 minutes.
-The range is 5–10 minutes, over the 2024–2025 season.
+The range is 5-10 minutes, over the 2024-2025 season.
+The bad range is 5\u201310 minutes.
 Write x - y = z on the board.
 Use the `--config iocscan.yaml` flag.
 Remove the panel:
    -   Loosen the four bolts.
+"""
+
+SHELL_PLACEHOLDER_FIXTURE = """Run the command:
+
+```bash
+ssh <user>@<host>
+cat <config.yaml> </dev/null
+cat <<EOF | grep -v "ok"
+hello
+EOF
+echo "<div>keep</div>"
+ssh USERNAME@TARGET_HOST
+```
+
+```powershell
+Get-Content <config.yaml>
+<# comment #>
+```
+
+```xml
+<config><host>dc01</host></config>
+```
 """
 
 
@@ -258,9 +368,7 @@ def reader_check(text):
     `sentences` counts list items and table rows as sentences, but it is a report, not a
     limit: the reply register sets no sentence cap, so it is not part of `visible_total`.
     """
-    text = text.replace("\r\n", "\n")
-    prose = re.sub(r"```.*?```", " ", text, flags=re.S)
-    prose = re.sub(r"`[^`\n]+`", " CODESPAN ", prose)
+    prose = strip_code_spans(text)
     prose_no_md = re.sub(r"^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)", "", prose, flags=re.M)
     prose_no_md = re.sub(r"^\s*[\s:|-]+$", "", prose_no_md, flags=re.M)  # table separator rows
     sents = [p for p in re.split(r"(?<=[.!?])[\"')\]]*\s+|\n+", prose_no_md) if len(p.strip().split()) >= 2]
@@ -302,7 +410,52 @@ def self_test():
     assert slop["violations"]["synonym_rotation"] >= 1, slop
     assert clean["violations_total"] == 0, clean
     assert lint("We delve into the landscape.", "descriptive")["violations"]["slop_word"] == 2
-    assert dashes["violations"]["em_dash"] == 3, dashes
+    assert dashes["violations"]["em_dash"] == 6, dashes
+    dash_detail = lint_detail(DASH_FIXTURE, "procedural")
+    assert [h["line"] for h in dash_detail if h["category"] == "em_dash"] == [2, 3, 4, 5, 6, 10], dash_detail
+    # Plain mode allows natural verification verb variety; Strict mode enforces check-verify rotation.
+    plain_verbs = "Confirm that the service starts. Check the log for errors. Verify the listening port."
+    assert lint(plain_verbs, "procedural")["violations"]["synonym_rotation"] == 0
+    assert lint(plain_verbs, "procedural", strict=True)["violations"]["synonym_rotation"] == 2
+    assert lint(SLOP_FIXTURE, "procedural", strict=True)["violations"]["synonym_rotation"] == 2
+    # "verify whether" is always flagged in both Plain and Strict modes.
+    bv = lint("Verify whether the host responds.", "procedural")
+    assert bv["violations"]["bad_verify_phrase"] == 1, bv
+    assert lint("Check whether the host responds.", "procedural")["violations"]["bad_verify_phrase"] == 0
+    # Shell angle-bracket placeholders flag inside shell and PowerShell fences only.
+    sp = lint(SHELL_PLACEHOLDER_FIXTURE, "procedural")
+    assert sp["violations"]["shell_placeholder"] == 4, sp
+    sp_detail = lint_detail(SHELL_PLACEHOLDER_FIXTURE, "procedural")
+    assert [(h["text"], h["line"]) for h in sp_detail if h["category"] == "shell_placeholder"] == [
+        ("<user>", 4), ("<host>", 4), ("<config.yaml>", 5), ("<config.yaml>", 14)
+    ], sp_detail
+    # Multi-backtick inline code spans strip cleanly without leaking inner prose.
+    assert lint("Use ``#### On `web01` `` for the heading.", "descriptive")["violations_total"] == 0
+    # Line numbers stay exact after multi-line fenced code blocks and Markdown tables.
+    after_fence = "```bash\necho 1\necho 2\necho 3\n```\n\nYou should stop.\n"
+    af_detail = lint_detail(after_fence, "procedural")
+    assert [(h["category"], h["line"]) for h in af_detail] == [("banned_modal", 7)], af_detail
+    after_table = "| A | B |\n|---|---|\n| one | two |\n\nVerify whether it takes 5\u201310 seconds.\n"
+    at_detail = lint_detail(after_table, "descriptive")
+    assert sorted((h["category"], h["line"]) for h in at_detail) == [
+        ("bad_verify_phrase", 5), ("em_dash", 5)
+    ], at_detail
+    # Tilde fences are ignored in reader_check(), and comments, C includes,
+    # disassembly symbols, and common console output tokens are not placeholders.
+    assert reader_check("Done.\n\n~~~bash\n# comment\n- item\n~~~\n")["visible_total"] == 0
+    benign_console = (
+        "```console\n"
+        "<none> <defunct>\n"
+        "# Format: <port>/<proto>\n"
+        "#include <stdio.h>\n"
+        "0000000000401136 <main>:\n"
+        "  401140: call 401030 <helper>\n"
+        "```\n"
+    )
+    assert lint(benign_console, "descriptive")["violations"]["shell_placeholder"] == 0
+    # A bare '#' line does not swallow the following line or shift line numbers.
+    bare_hash = "#\nYou should stop.\n"
+    assert [(h["category"], h["line"]) for h in lint_detail(bare_hash, "procedural")] == [("banned_modal", 2)]
     r = reader_check(REPLY_FIXTURE)["counts"]
     assert (r["sentences"], r["em_dash"], r["bold_spans"], r["headers"], r["bullets"]) == (5, 1, 1, 1, 2), r
     assert reader_check("Yes. It is bad because lag grows. Scale now.")["visible_total"] == 0
@@ -332,7 +485,7 @@ def self_test():
     print("self-test OK:", slop["violations_total"], "violations in slop fixture, 0 in clean")
 
 
-USAGE = "usage: ste_lint.py [--type procedural|descriptive|reply] [--gate] (FILE|-) | --self-test"
+USAGE = "usage: ste_lint.py [--type procedural|descriptive|reply] [--strict] [--gate] (FILE|-) | --self-test"
 
 
 def main():
@@ -343,6 +496,9 @@ def main():
     gate = "--gate" in args
     if gate:
         args.remove("--gate")
+    strict = "--strict" in args
+    if strict:
+        args.remove("--strict")
     text_type = "descriptive"
     if "--type" in args:
         i = args.index("--type")
@@ -363,7 +519,7 @@ def main():
                 text = fh.read()
         except OSError as err:
             sys.exit(str(err))
-    report = reader_check(text) if text_type == "reply" else lint(text, text_type)
+    report = reader_check(text) if text_type == "reply" else lint(text, text_type, strict=strict)
     print(json.dumps(report, indent=2))
     total = report["visible_total"] if text_type == "reply" else report["violations_total"]
     return 1 if gate and total else 0

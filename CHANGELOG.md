@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0, 2026-12-04
+
+Refinements to Plain practitioner mode, lab-guide writing rules, cybersecurity terminology, and deterministic linting:
+
+- Plain-mode verification verbs: practitioners choose precise verbs by intent (`verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, `observe`). Strict mode keeps `make sure that` (`--strict` in `evals/ste_lint.py` and `CYBER_SIMPLE_ENGLISH_STRICT=1` in `src/hooks/lint_hook.py`). Both modes ban `verify whether`.
+- Zero Unicode dashes: Unicode em-dashes (U+2014) and en-dashes (U+2013) are banned across prose, headings, and numeric ranges to prevent CLI flag corruption (`--flag`). Use ASCII `--` in titles or phase headings where a separator is needed. Use ASCII hyphens or "to" for numeric ranges, and write two sentences or name the relation in prose.
+- Safe shell placeholders: angle-bracket placeholders (`<user>@<host>`) are replaced with `ALL_CAPS_WITH_UNDERSCORES` plus a one-line substitution note to prevent shell redirection errors. `evals/ste_lint.py` now flags `<placeholder>` tokens inside fenced POSIX shell and PowerShell blocks.
+- Lab-guide and technical-invariance rules: `references/use-cases.md` adds a lab-guide section, and `SKILL.md` and `references/rule-catalog.md` add guards for sentence rhythm and logic preservation. New rules cover pipeline execution order, first-use-only safety-flag rationales, host scoping without per-step prefix bloat, and chronology over host grouping. They also cover explicit open and exit steps for interactive tools (`gdb`, `psql`) and distinct inspection flags (`readelf -l` vs `readelf -d`). Concurrent capture rules add second-terminal cues (`tshark`, `tcpdump`) and three-space nested sub-bullet indentation.
+- Terminology and formatting updates: `references/cyber-terms.md` and `references/technical-formatting.md` preserve source first-mention expansions (`Portable Executable (PE)`) and MITRE ATT&CK taxonomy nouns. They also keep practitioner compounds (`UDP payload`, `TCP payload`, `timestamp manipulation`, `wordlist`, `SSO/SAML`) and `<port>/<proto>` notation. Plain mode adds `alert on`, `hunt for`, and explicit protocol direction.
+
 ## 1.0.0, 2026-11-15
 
 The first version of Cyber Simple English. It started from [SimpleEnglish](https://github.com/AminBlg/SimpleEnglish) 2.1.1 by AminBlg (commit a6fcb4f), and the version number restarts at 1.0.0. The history before this version is in the [SimpleEnglish changelog](https://github.com/AminBlg/SimpleEnglish/blob/main/CHANGELOG.md).

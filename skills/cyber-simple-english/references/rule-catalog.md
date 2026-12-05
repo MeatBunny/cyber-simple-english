@@ -47,10 +47,12 @@ After: the timeout value for the heartbeat of the EDR agent
 | 3.3 | Use the past participle only as an adjective ("the quarantined file"). |
 | 3.4 | No auxiliary verbs for complex constructions. No present perfect, no "is to be installed". |
 | 3.5 | Use an "-ing" form only as a technical noun or inside one ("logging", "the mounting bracket"), never as a verb. |
-| 3.6 | Active voice. In descriptive text, passive is legal only when the agent is unknown. To repair an agentless passive, use "you" (the reader) or "we" (your company): "Agents are not installed on the lab hosts" → "We do not install agents on the lab hosts." |
+| 3.6 | Active voice. In descriptive text, passive is legal only when the agent is unknown. To repair an agentless passive, use "you" (the reader) or "we" (your company): "Agents are not installed on the lab hosts" -> "We do not install agents on the lab hosts." |
 | 3.7 | Describe an action with a verb, not a noun ("compress the file", not "perform compression of the file"). |
 
 Approved modals: can, will, must. Banned: should, would, may, might, could. The modal ladder at the end of this file gives the replacement for each banned modal.
+
+Active subject and remediation scope (editorial rules of this project): keep the practitioner as the active subject. Do not anthropomorphize log files ("Use these log files to correlate ...", not "These log files correlate ..."). For remediation and hardening scope, prefer impersonal phrasing ("that are no longer required" instead of "that you no longer need").
 
 ### Section 4: Sentences (Rules 4.1-4.5)
 
@@ -58,14 +60,23 @@ Approved modals: can, will, must. Banned: should, would, may, might, could. The 
 |---|---|
 | 4.1 | Write short and clear sentences. |
 | 4.2 | Do not omit words or use contractions to shorten sentences. Keep articles, keep "that". |
-| 4.3 | Use a vertical list for complex text: colon on the lead-in, uppercase start, a period only on full-sentence items, no mixed instructions and facts, no nesting. |
+| 4.3 | Use a vertical list for complex text: colon on the lead-in, uppercase start, a period only on full-sentence items, no mixed instructions and facts. Keep procedural lists flat, or indent sub-bullets (`   - `, three spaces) beneath a numbered step. |
 | 4.4 | Use connecting words between sentences on related topics ("Then", "As a result"). |
 | 4.5 | Put an article (the, a, an) or a demonstrative adjective (this, these) before nouns where applicable. Exception: no article before a noun when an identifier follows it: "Isolate host FIN-LT-0231". |
 
 Rule 4.2 is the anti-terseness rule. Plain English is short sentences with complete grammar, not telegraph style:
 
 Wrong shortening: Ensure file exists before running.
-Plain: Make sure that the file exists before you run the command.
+Plain: Confirm that the file exists before you run the command. (Strict STE: Make sure that the file exists before you run the command.)
+
+Sentence rhythm, technical precision, and grammar guards (editorial rules of this project):
+
+- Sentence rhythm: keep sentences short without staccato repetition. Avoid three or four consecutive sentences with the same opening subject ("You ..." or "They ..."). Combine adjacent sentences that repeat the same tool name.
+- Optional tool lists: preserve slash-separated optional tools as "or" (`dig (or nslookup)`). Never convert optional alternatives into mandatory "and".
+- Failure and outage timing clauses: preserve exact failure conditions (`if the agent stops or restarts`, not `even after the agent restarts`).
+- Event ID and property hierarchy: do not coordinate an event field as a sibling of an Event ID (`Event ID 4688, including its CommandLine field`, not `Event ID 4688 and CommandLine`).
+- Relative-clause attachment: attach a relative clause directly to the noun it modifies ("Inspect the TLS certificate that expires tomorrow on port 443").
+- No verb zeugma: do not pair one verb across incompatible objects. Write "Run `curl` and `ssh`, then send a UDP probe", not "Run `curl`, `ssh`, and a UDP probe".
 
 ### Section 5: Procedural writing (Rules 5.1-5.5)
 
@@ -79,6 +90,20 @@ Plain: Make sure that the file exists before you run the command.
 
 Before: You'll want to grab the API token from the EDR console before configuring the collector, which you can do under Settings.
 After: Get the API token from the EDR console, under Settings. Then configure the collector with this token.
+
+Procedural length note: Rule 5.1 sets a 20-word limit (enforced in Strict mode). In Plain mode, a step can reach 25 words to keep a command, its constraint, and its immediate check together.
+
+Procedural framing, host scoping, and lab ergonomics (editorial rules of this project):
+
+- Conceptual and production framing: never split a conceptual or production note into a standalone imperative command. Keep the colon and explicit framing ("Document the production control: route client web traffic through the proxy.", never ". Route client web traffic ...").
+- Pipeline order and safety-flag rationales: never invert command or pipeline order to front-load a constraint. Write "Do not read unfiltered logs. Run `journalctl --since` and filter with `grep`" (not "Filter with `grep`, then run `journalctl`"). For a non-blocking safety flag ahead of a command, give a 4-8 word rationale ("Pass `-n` so `tcpdump` does not stall on DNS lookups."). If the same flag repeats in a section, give its rationale once on first use.
+- Interactive tools and distinct inspection flags: give explicit open and exit steps for interactive tools (`gdb`, `psql`, `sqlite3`). Start the tool, run subcommands at its prompt, and exit cleanly. Never conflate distinct inspection flags that read different structures (`readelf -l` for program headers vs `readelf -d` for the dynamic section).
+- Concurrent capture terminals: for a concurrent capture (`tshark` or `tcpdump`) paired with traffic generation, state explicitly which commands run in a second terminal. State explicitly how to stop the capture in the first terminal.
+- Cleanup and command scope: never narrow command scope as you tighten sentences. If the source states that two teardown commands remove artifacts, keep both.
+- Host scoping and chronology: state the execution host once in the heading or subheading (`#### From analyst01`, `#### On web01`, `#### On dns01 (via container shell)`). Do not prefix every step in a same-host list with `On <host>,`. If a numbered list switches hosts mid-list, add a per-step host prefix. Chronology beats host grouping: never place an operator-side `ssh` or `scp` command under a remote host's heading just to group by host.
+- Indicator placement and host containment: place wire indicators directly beneath the capture step that observes them. Never place commands for a second container or host inside another host's section.
+- Indentation and safe shell placeholders: indent sub-bullets (`   - `) and fenced code blocks inside a numbered step by three spaces. In fenced shell blocks, replace angle-bracket placeholders (`<user>@<host>`, `<config.yaml>`) with `ALL_CAPS_WITH_UNDERSCORES` (`USERNAME@TARGET_HOST`, `CONFIG_FILE`) plus a one-line substitution note. Never fence incomplete fragments or invent flags.
+- Back-references and code-block concision: if a filename or artifact name (`sample.bin`, `baseline.yar`) already identifies an object, drop redundant "from Step 1" back-references. Never duplicate literal commands in prose directly above a fenced block that already displays them.
 
 ### Section 6: Descriptive writing (Rules 6.1-6.6)
 
@@ -116,7 +141,7 @@ After: CAUTION: Do not restart the host before you collect the memory image. A r
 
 Rule 8.6 matters for technical text: `iocscan run --config iocscan.yaml` in backticks counts as one word.
 
-Dashes (a rule of this skill, not of the standard): an em-dash (`—`) splices two statements and hides the logic between them. Name the relation ("because", "but", "for example") or write two sentences. A spaced or double hyphen between statements is the same dash. A range (`5–10`), a list marker, and a flag (`--force`) are not.
+Dashes (a rule of this skill, not of the standard): Unicode em-dashes (U+2014) and Unicode en-dashes (U+2013) are banned everywhere, including prose, headings, and ranges. Reason: Unicode dashes in document context cause copy-paste and AI workflows to corrupt CLI flags (`--flag` turned into an em-dash followed by `flag`). In body prose, do not splice two statements with any dash. Name the relation ("because", "but", "for example") or write two sentences. Where a separator is needed in a title or phase heading, use ASCII `--` (`## Phase 1 -- Reconnaissance`). Write numeric ranges with an ASCII hyphen (`5-10`) or "to" (`5 to 10`). A list marker (`- `) and a CLI flag (`--force`) are not punctuation dashes.
 
 ### Section 9: Writing practices (Rules 9.1-9.4, GR-1 to GR-8)
 
@@ -127,7 +152,7 @@ Dashes (a rule of this skill, not of the standard): an em-dash (`—`) splices t
 | 9.3 | Prefer the one-word verb over the phrasal verb ("decrease", not "go down"; "install", not "set up"). Strict mode: the phrasal verb is a violation. |
 | 9.4 | Keep one consistent style and terminology through the whole document. |
 
-General recommendations: keep "that" (GR-1), primary verb first and the tool after "with" (GR-2: "Fetch the URL with curl"), clear pronoun referents (GR-3), "this + noun" (GR-4), inclusive language (GR-7). GR-6: "e.g." → "for example", "i.e." → "that is", delete "etc." and name the items.
+General recommendations: keep "that" (GR-1) and put the primary verb first before "with" (GR-2: "Fetch the URL with curl"). If `with` clusters three or more times across two adjacent sentences in Plain mode, use `using` or `via` or rewrite the clause. Keep pronoun referents clear (GR-3): after splitting multi-tool sentences, name explicit base origins (`https://app.example.com/`) instead of vague pointers to endpoint paths (`/api/status`). Use "this + noun" (GR-4) and inclusive language (GR-7). GR-6: "e.g." -> "for example", "i.e." -> "that is", delete "etc." and name the items.
 
 ### The modal ladder
 
@@ -161,6 +186,9 @@ For the specific overused words, `references/word-swaps.md` maps each one to a p
 One word, one meaning, one part of speech, for the whole document (Rules 1.11, 9.4).
 
 - The settings file is `configuration`, never config, settings, or options in the same document.
-- The verify concept is `make sure that`, never check, verify, confirm, validate, or ensure as verbs. Strict mode routes the rest with `references/strict-vocabulary.md`.
-- Common swaps: however → but, therefore → as a result, since (= because) → because, perform → do, avoid → prevent, repeat → do again, acceptable → permitted, now → delete it.
+- Verification and inspection verbs (Plain mode): choose precise verbs by intent (`verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, `observe`). Never replace `confirm` with `verify`. Ban `verify whether` and `verify [anomalous indicator]`. Avoid adjacent "Verify ... Verify that ..." sentences and avoid ending over half of your steps with "Verify that ...". In Strict mode, route verification verbs with `references/strict-vocabulary.md`.
+- Preposition choice (Plain mode): prefer `with` by default. If `with` clusters three or more times across two adjacent sentences, use `using` or `via` or rewrite the clause.
+- Impersonal remediation scope: prefer impersonal phrasing ("that are no longer required" instead of "that you no longer need").
+- Plain glosses: gloss "closed-loop" on first use or replace it ("re-test from the analyst host to confirm that the block works").
+- Common swaps: however (but), therefore (as a result), since (because), perform (do), avoid (prevent), repeat (do again), acceptable (permitted), now (delete it).
 

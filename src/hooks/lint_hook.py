@@ -11,11 +11,12 @@ skipped. The writing rules do not govern it, and a summary of its
 violations only spends tokens. Each path with a `.claude` directory component is
 also skipped. Set CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE to skip more paths: glob
 patterns for absolute paths, separated by os.pathsep. `*` also matches `/`, a
-leading `~` is expanded, and the value `*` stops the file check. The Stop check
-has no off switch.
+leading `~` is expanded, and the value `*` stops the file check. Set
+CYBER_SIMPLE_ENGLISH_STRICT=1 to enable Strict STE synonym-rotation checks
+(check/verify/confirm/validate/ensure). The Stop check has no off switch.
 
 Stop: read `last_assistant_message`, check the reply register (no headers,
-bullets, bold, or em-dashes), and return a systemMessage only when the reply
+bullets, bold, or Unicode/prose dashes), and return a systemMessage only when the reply
 breaks it. Always exit 0, so the session never loops.
 """
 import fnmatch
@@ -54,11 +55,6 @@ def cyber_lines(text):
     return [f"  cyber term: {entry}" for entry in dict.fromkeys(h["entry"] for h in hits)]
 
 
-def strip_code(text):
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
-    return re.sub(r"`[^`]*`", " ", text)
-
-
 def absolute(path, cwd=None):
     """Make the path absolute. The harness can send it relative to the session directory."""
     return pathlib.Path(cwd or ".", pathlib.Path(path).expanduser()).absolute()
@@ -87,6 +83,11 @@ def excluded(target):
     return False
 
 
+def strict_mode():
+    val = os.environ.get("CYBER_SIMPLE_ENGLISH_STRICT", "").strip().lower()
+    return val in ("1", "true", "yes", "on")
+
+
 def post_tool_use(event):
     path = (event.get("tool_input") or {}).get("file_path") or ""
     if not path.endswith(".md"):
@@ -101,11 +102,12 @@ def post_tool_use(event):
         text = target.read_text(encoding="utf-8")
     except OSError:
         return 0
-    report = lint.lint(text, "descriptive")
+    strict = strict_mode()
+    report = lint.lint(text, "descriptive", strict=strict)
     cyber = cyber_lines(text)
     if not report["violations_total"] and not cyber:
         return 0
-    detail = lint.lint_detail(text, "descriptive")
+    detail = lint.lint_detail(text, "descriptive", strict=strict)
     lines = [f"cyber-simple-english: {target.name} has {report['violations_total']} STE violations"
              f" and {len(cyber)} cyber term(s) to replace."]
     for h in detail[:MAX_HOOK_HITS]:
@@ -124,10 +126,10 @@ def stop(event):
     lint = load_linter()
     if lint is not None:
         c = lint.reader_check(reply)["counts"]
-        for key, label in (("em_dash", "em-dash"), ("bold_spans", "bold span"), ("headers", "header"), ("bullets", "list item")):
+        for key, label in (("em_dash", "Unicode or prose dash"), ("bold_spans", "bold span"), ("headers", "header"), ("bullets", "list item")):
             if c[key]:
                 problems.append(f"{c[key]} {label}(s)")
-        slop = lint.lint(strip_code(reply), "descriptive")["violations"].get("slop_word", 0)
+        slop = lint.lint(reply, "descriptive")["violations"].get("slop_word", 0)
         if slop:
             problems.append(f"{slop} slop word(s)")
     if OPENERS.search(reply):

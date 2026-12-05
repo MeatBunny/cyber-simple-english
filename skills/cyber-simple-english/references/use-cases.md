@@ -2,6 +2,18 @@
 
 STE was built for aircraft maintenance manuals. The same properties transfer to any text where a misreading has a cost: one meaning per word, short sentences, condition-first commands. Each case below names the mode and the adaptations.
 
+## Lab guides and training modules
+
+Mode: mixed. Use descriptive text for background, objectives, topology inventories, and expected telemetry. Use procedural text for student steps. If maximum vocabulary control for non-native readers is required, use Strict mode on demand.
+
+- Audience and verbs: use Practitioner by default for intermediate or advanced courses. Choose precise verification verbs by intent (`verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, `observe`). Never replace `confirm` with `verify`. Ban `verify whether` and `verify [anomalous indicator]`. Avoid adjacent "Verify ... Verify that ..." sentences and avoid ending over half of your steps with "Verify that ...". For introductory courses, use Learner with first-use definitions (10 words or fewer) outside procedure steps.
+- Domain fidelity: preserve exact security compounds (`UDP payload`, `timestamp manipulation`, `world-readable`, `memory dump`, `wordlist`, `SSO/SAML`, MITRE ATT&CK `tactics` and `techniques`). Keep source first-mention expansions of core terms ("Portable Executable (PE)"). Gloss "closed-loop" on first use or replace it with plain phrasing. Keep protocol direction clear and use idiomatic security phrasing ("when logs rotate or timestamps are disputed").
+- Host scoping and chronology: state the execution host once in the heading or subheading (`#### From analyst01`, `#### On web01`, `#### On dns01 (via container shell)`). Do not prefix every step in a same-host list with `On <host>,`. If a numbered list switches hosts mid-list, add a per-step prefix. Chronology beats host grouping: never place an operator-side `ssh` or `scp` command under a remote host's heading.
+- Step structure: keep one logical action (command, constraint, and immediate check) in one step. Cap flat step lists around 6-7 items. Place optional alternatives or retries in notes or three-space-indented sub-bullets (`   - `), not sibling numbered steps. Place wire indicators directly beneath the capture step that observes them. Never place commands for a second container or host inside another host's section.
+- Interactive tools and concurrent captures: give explicit open and exit steps for interactive tools (`gdb`, `psql`, `sqlite3`). Never conflate distinct inspection flags that read different structures (`readelf -l` for program headers vs `readelf -d` for the dynamic section). For a concurrent capture (`tshark` or `tcpdump`) paired with traffic generation, state explicitly which commands run in a second terminal. State explicitly how to stop the capture in the first terminal.
+- Concision and rhythm: avoid three or four consecutive sentences with the same opening subject ("You ..." or "They ..."). Combine adjacent sentences that repeat the same tool name. If a filename (`sample.bin`, `baseline.yar`) already identifies an object, drop redundant "from Step 1" back-references. Do not duplicate literal commands in prose directly above a fenced code block.
+- Placeholders, order, and invariance: replace angle-bracket placeholders (`<user>@<host>`, `<config.yaml>`) in fenced shell blocks with `ALL_CAPS_WITH_UNDERSCORES` plus a one-line substitution note. Never invert pipeline order to front-load a constraint ("Do not read unfiltered logs. Run `journalctl --since` and filter with `grep`."). For a non-blocking safety flag, give a 4-8 word rationale ("Pass `-n` so `tcpdump` does not stall on DNS lookups."). If the same flag repeats in a section, give its rationale once on first use. Preserve `AND`/`OR` logic, slash-separated optional tools as `or` (`dig (or nslookup)`), and failure timing (`if the agent stops or restarts`). Preserve Event ID field hierarchy (`Event ID 4688, including its CommandLine field`). Keep active practitioner subjects, direct relative-clause attachment, parallel verb objects, conceptual production framing, explicit base origins after splits, and full teardown scope. Use zero Unicode em-dashes (U+2014) or en-dashes (U+2013) anywhere. Use ASCII `--` in phase headings and ASCII hyphens (`5-10`) or "to" for ranges.
+
 ## Error messages and CLI output
 
 Mode: procedural. An error message is an instruction to a reader who is in the middle of a failure.
@@ -41,7 +53,7 @@ Mode: descriptive. One entry, one change, one sentence where possible. A "Breaki
 Mode: procedural. A system prompt is a procedure for a reader that cannot ask questions.
 
 - One instruction per sentence keeps each rule quotable and hard to half-follow.
-- One word, one meaning stops the model from treating "check", "verify", and "validate" as three operations.
+- One word, one meaning stops the model from treating "check", "verify", and "validate" as three different operations for the same prompt instruction.
 - A condition first ("If the scan fails, stop") beats a trailing condition, which models drop.
 - No "should". A model reads "should" as optional. Write "must" or delete the rule.
 

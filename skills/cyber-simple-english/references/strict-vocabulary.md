@@ -1,6 +1,6 @@
 # Strict mode: the dictionary discipline
 
-Read this file when the user names STE, ASD-STE100, or compliance. Strict mode adds the dictionary rules to the document. It does not change the reply to the user, which stays in Plain mode.
+If the user names STE, ASD-STE100, strict mode, or compliance, read this file. Strict mode adds dictionary rules to the document. It overrides Plain mode's verb variety (`verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, `observe`). It does not change the reply to the user, which stays in Plain mode.
 
 The official dictionary (about 900 approved words and 1,200 rejected words with their alternatives) is copyrighted by ASD and is not reproduced here. This file gives the rules that depend on it, the rulings that software writers meet most, and the words the standard names as recurring errors. Tell the user, one time per conversation and in one sentence, that this index is lossy and that full compliance needs the official dictionary (free at asd-ste100.org).
 
@@ -37,7 +37,7 @@ The standard has already chosen. Use the approved word.
 
 | You wrote | Dictionary status | Use instead |
 |---|---|---|
-| check (verb), verify, confirm, ensure | All rejected as verbs | Route by intent: `make sure that` (a state), `examine` (look for faults: "examine the log"), `measure` (get a value), or the noun: "do a check of". |
+| check (verb), verify, confirm, ensure | All rejected as verbs in Strict mode | Route by intent: `make sure that` (a state), `examine` (look for faults: "examine the log"), `measure` (get a value), or the noun: "do a check of". Plain practitioner mode permits precise verbs by intent (see `references/word-swaps.md`). |
 | validate | Not in the dictionary | Legal as a technical verb (Rule 1.12), or replace with `make sure that`. |
 | delete, drop (verb), destroy | All rejected as dictionary verbs | `erase` (data), `remove` (physical). In computer contexts `delete` is also a legal technical verb (Rule 1.12). Do not use `drop` or `destroy`. |
 | remove | Approved verb | Keep it. |

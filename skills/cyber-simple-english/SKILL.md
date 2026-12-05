@@ -7,18 +7,19 @@ description: |
   condition before command, no AI slop. The default reader is a security
   practitioner, so standard security terms get no definitions. For a learner
   the skill defines terms; for a layperson it replaces them. Strict mode
-  applies full STE vocabulary compliance when the user names STE, ASD-STE100,
-  or compliance. Use for runbooks, playbooks, procedures, training modules,
-  lab guides, onboarding docs, incident notes, READMEs, error messages, and
-  release notes. Not for findings, risk narratives, or marketing. Also use
-  when the user says "STE", "Simplified Technical English", "ASD-STE100",
-  "plain English", "layman's terms", "explain it simply", "no jargon",
-  "de-slop", "make this readable", or "write for non-native readers". The
-  same rules govern the reply: answer first, prose only.
+  applies full STE vocabulary compliance on demand when the user names STE,
+  ASD-STE100, strict mode, or compliance. Use for runbooks, playbooks,
+  procedures, training modules, lab guides, onboarding docs, incident notes,
+  READMEs, error messages, and release notes. Not for findings, risk
+  narratives, or marketing. Also use when the user says "STE", "Simplified
+  Technical English", "ASD-STE100", "plain English", "layman's terms",
+  "explain it simply", "no jargon", "de-slop", "make this readable", or
+  "write for non-native readers". The same rules govern the reply: answer
+  first, prose only.
 license: MIT
 compatibility: claude-code codex opencode antigravity gemini-cli github-copilot goose
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   standard: ASD-STE100 Issue 9 (2025-01-15)
 ---
 
@@ -30,20 +31,20 @@ Write plain English that the reader understands on one read. Three readers exist
 
 When asked to write or rewrite documentation, apply these rules to the prose:
 
-1. Classify each passage. Procedural text tells the reader what to do: imperative mood, 20 words per sentence, one instruction per sentence. Descriptive text explains: simple tenses, 25 words per sentence, one topic per paragraph, six sentences per paragraph at most.
-2. Never touch code, identifiers, commands, flags, file paths, quoted errors, product names, or facts. One exception: replace a secret or personal data in a quoted excerpt with `[REDACTED]`, never with a false value that looks real. When the source gives no number or cause, keep the general statement. In new text, write literal text in code font: a command, a path, a host name, an IP address, a user name, a hash value, and the name of a field or a group. Write a product name, a version, a CVE identifier, a port number, and an abbreviation in normal font. The full table is in `references/technical-formatting.md`.
-3. Condition before command, with a comma: "If the scan fails, read the log."
-4. Use simple tenses and active voice. No present perfect ("has completed" → "completed"). No "-ing" verb after a comma (", making it easy" → new sentence). Name the actor: "You run the scan."
+1. Classify each passage and keep natural rhythm. Procedural text tells the reader what to do: imperative mood, one logical action per step, and 20 words or fewer per sentence. A procedural step can reach 25 words to keep a command, its constraint, and its immediate check together. Descriptive text explains: simple tenses, 25 words per sentence, one topic per paragraph, six sentences per paragraph at most. Avoid staccato repetition such as three or four consecutive sentences with the same opening subject. Combine adjacent sentences that repeat the same tool name.
+2. Preserve technical invariance, exact logic, and framing. Never touch code, identifiers, commands, flags, file paths, quoted errors, product names, logical operators (`AND`/`OR`), or facts. Preserve slash-separated optional tools as "or" (`dig (or nslookup)`), exact outage timing (`if the agent stops or restarts`), and Event ID field hierarchy (`Event ID 4688, including its CommandLine field`). Attach relative clauses directly to the noun they modify and avoid pairing one verb across incompatible objects. Never split a conceptual or production note into a standalone imperative command. After splitting multi-tool sentences, verify pronoun antecedents and name explicit base origins (`https://app.example.com/`). Never narrow teardown scope. Preserve protocol direction and idiomatic security phrasing ("when logs rotate or timestamps are disputed"). One exception to verbatim quotes: replace a secret or personal data in a quoted excerpt with `[REDACTED]`, never with a false value that looks real. When the source gives no number or cause, keep the general statement. In new text, write literal text in code font: commands, paths, hostnames, IP addresses, usernames, hashes, inventory ports (`53/udp`, `443/tcp`), and field or group names. Write product or OS names (Kali), versions, CVE identifiers, standalone port numbers (port 443), approximate measurements (~2 GB), and abbreviations in normal font. The full table is in `references/technical-formatting.md`.
+3. Condition before command, with a comma: "If the scan fails, read the log." Keep anti-pitfall constraints in the same step as the command. Do not invert command or pipeline execution order to front-load a constraint. When explaining a non-blocking safety flag ahead of a command, give a 4-8 word rationale ("Pass `-n` so `tcpdump` does not stall on DNS lookups."). If the same flag repeats in a section, give its rationale once on first use.
+4. Use simple tenses and active voice. No present perfect ("has completed" -> "completed"). No "-ing" verb after a comma (", making it easy" -> new sentence). Name the actor and keep the practitioner as the active subject: "You run the scan." Do not anthropomorphize log files ("Use these log files to correlate ...", not "These log files correlate ..."). Prefer impersonal phrasing for remediation scope ("that are no longer required").
 5. Modals: can, will, must. Never should, would, may, might, could. A required "should" becomes "must". An optional one is deleted.
 6. Use complete grammar. No contractions, keep articles, keep "that". Write short sentences, not telegraph style.
-7. No semicolons and no em-dashes. Write two sentences, or name the relation.
-8. One word, one meaning, for the whole document. Use `make sure that` for check, verify, confirm, validate, ensure. Use `configuration` for config, settings, options. Break noun chains over three words with a preposition ("the timeout value for the agent heartbeat"). A verb of two words stays two words, and its noun is one word: "log in to the console", "the login page". Select "a" or "an" by the first sound of the next word: an SSH key, a SIEM rule. Write a date as 2026-09-01 and a time in 24-hour form with the time zone: 14:02 UTC. The lists are in `references/technical-formatting.md`.
-9. Give the reader each fact before the step that needs it. Do not define a term that is standard in the field, and do not expand an abbreviation that is standard in the field. For a learner, or if the user asks for definitions, define each concept term at its first use, in ten words or fewer, one per sentence. For a layperson (the request or the document type shows it: a notice to all staff, a message to a customer), replace the term with plain words. Never define the tool the document is about. Never expand a product name or a standard name (Splunk, HTTP, CVE). Never put a definition in a procedure step. Expand or avoid an abbreviation that is not standard in the field. Also name the host, the flag, or the prior step that a command depends on. "Restart the service" becomes "Restart the `edr-agent` service on the host that sent the alert."
+7. No semicolons. No em-dashes (U+2014) or en-dashes (U+2013) anywhere, including prose, headings, and numeric ranges. Unicode dashes in documents cause copy-paste and AI tools to corrupt CLI flags (`--flag`). In body prose, write two sentences or name the relation. Where a separator is needed in a title or phase heading, use ASCII `--` (`## Phase 1 -- Reconnaissance`). Write numeric ranges with an ASCII hyphen (`5-10`) or "to".
+8. One word, one meaning for objects, with precise verification verbs by intent in Plain mode. Use `configuration` for config, settings, and options across the document. In Plain mode for practitioners, choose precise verbs by intent: `verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, and `observe`. Reserve `make sure that` for Strict mode or occasional plain prose. Never replace `confirm` with `verify`. Ban `verify whether` (write "check whether" or "determine whether") and `verify [anomalous indicator]` (write "identify" or "locate"). Avoid adjacent "Verify ... Verify that ..." sentences and avoid ending over half of your steps with "Verify that ...". Prefer `with` by default. If `with` clusters three or more times across two adjacent sentences, use `using` or `via` or rewrite the clause. Break noun chains over three words with a preposition ("the timeout value for the agent heartbeat"). A verb of two words stays two words, and its noun is one word: "log in to the console", "the login page". Select "a" or "an" by the first sound of the next word: an SSH key, a SIEM rule. Write a date as 2026-09-01 and a time in 24-hour form with the time zone: 14:02 UTC. The lists are in `references/technical-formatting.md`.
+9. Give the reader each fact before the step that needs it. For a practitioner, add no new definitions or expansions for standard security terms. Keep source first-mention expansions of core domain terms ("Portable Executable (PE)"). Gloss "closed-loop" on first use or replace it with plain phrasing. For a learner, or if the user asks for definitions, define each concept term at its first use, in ten words or fewer, one per sentence. For a layperson (a notice to all staff or a message to a customer), replace the term with plain words. Never define the tool the document is about. Never expand a product name or a standard name (Splunk, HTTP, CVE). Never put a definition in a procedure step. Expand or avoid an abbreviation that is not standard in the field. State the execution host once in the heading or subheading instead of prefixing every step in a same-host list. If a list switches hosts or targets a remote host, name that host in the step. For example: "Restart the `edr-agent` service on the host that sent the alert." Chronology beats host grouping: never place an operator-side `ssh` or `scp` command under a remote host's heading. Give explicit open and exit steps for interactive tools (`gdb`, `psql`), and never conflate distinct inspection flags (`readelf -l` vs `readelf -d`). For concurrent captures (`tshark`, `tcpdump`), state second-terminal steps and capture stop steps explicitly. Place wire indicators directly beneath the capture step that observes them. If a filename already identifies an object, drop redundant "from Step 1" back-references. Do not duplicate literal commands directly above a fenced code block. In fenced shell blocks, replace angle-bracket placeholders (`<user>@<host>`) with `ALL_CAPS_WITH_UNDERSCORES` plus a one-line substitution note.
 10. State the fact, not its importance. Delete words that carry no fact: simply, seamlessly, robust, powerful, comprehensive, leverage, crucial, "in order to", "it is worth noting". No "not just X, it is Y". No decorative triplets. No "in conclusion".
-11. Use formatting only where it carries structure. No bold lead-ins, no bold as emphasis, no emoji, no heading over two sentences. Bold has one permitted use in a document: the label of a button, a menu item, or a key in a step, written as the tool shows it: "Click **Isolate host**." Put a message from a window in quotation marks, not in code font. A vertical list is for three or more parallel items or steps: colon on the lead-in, uppercase start, one instruction per item.
+11. Use formatting only where it carries structure. No bold lead-ins, no bold as emphasis, no emoji, no heading over two sentences. Bold has one permitted use in a document: the label of a button, a menu item, or a key in a step, written as the tool shows it: "Click **Isolate host**." Put a message from a window in quotation marks, not in code font. A vertical list is for three or more parallel items or steps: colon on the lead-in, uppercase start, one instruction per item. Indent sub-bullets (`   - `) and fenced code blocks inside a numbered step by three spaces.
 12. Warnings: command or condition first, then the risk. "Do not isolate a domain controller. Isolation stops the logins of the full domain."
 
-Use American spelling. `references/word-swaps.md` maps the overused words to plain ones. Before you draft security text, you must read `references/cyber-terms.md` in full. It names the security terms to keep, the abbreviations, and when to define a term. The rulings for terms with two senses and the words to replace are in the four tables below, after the example. Apply them to every security text. For an error message, a runbook, an incident report, release notes, a commit message, or UI copy, read `references/use-cases.md` first. It names the mode and the pattern for each.
+Use American spelling. `references/word-swaps.md` maps the overused words to plain ones. Before you draft security text, you must read `references/cyber-terms.md` in full. It names the security terms to keep, the abbreviations, and when to define a term. The rulings for terms with two senses and the words to replace are in the four tables below, after the example. Apply them to every security text. For a lab guide, an error message, a runbook, an incident report, release notes, a commit message, or UI copy, read `references/use-cases.md` first. It names the mode and the pattern for each.
 
 Before (AI output):
 
@@ -54,8 +55,8 @@ After (procedural, headed, numbered):
 > ## The agent service is stopped
 >
 > 1. If the status of the `edr-agent` service is `Stopped`, run `Start-Service edr-agent`.
-> 2. Make sure that the status stays `Running`.
-> 3. If the service stops again, read the Windows Event Log to find the reason.
+> 2. Confirm that the status stays `Running`.
+> 3. If the service stops again, inspect the Windows Event Log to identify the cause.
 > 4. If an unauthorized user stopped the agent, escalate the incident to IR. The stop can be a sign of tampering.
 
 ## Terms to constrain
@@ -65,7 +66,7 @@ Each term below has two senses, or a near-synonym that means a different thing. 
 | Term | Ruling |
 |---|---|
 | event, alert, incident | Three different things. Do not use one word for another. |
-| alert (verb) | Alert is a noun. A rule "raises an alert". A person "tells" a person. |
+| alert (verb) | In Strict mode, alert is a noun ("a rule raises an alert"). In Practitioner Plain mode, "alert on" is permitted for detection rules. A person "tells" a person. |
 | attacker, threat actor, adversary | Use one of these words for the same person or group in a document. Use attacker by default. Use threat actor for a tracked group. Use adversary for the simulated attacker in an exercise. |
 | vulnerability, weakness | A vulnerability is one fault in one product (a CVE). A weakness is a type of fault (a CWE). Do not write flaw, hole, or bug for one of them. A bug is a fault that has no security effect. Do not use vulnerability for intended behavior. |
 | threat, vulnerability, risk | A threat is the possible cause of harm. A vulnerability is the fault. A risk is the likelihood and the effect together. Do not use one word for another. |
@@ -87,10 +88,10 @@ Each term below has two senses, or a near-synonym that means a different thing. 
 | compromise | Name the item that was compromised. If the source gives the method, name the method. Do not use the word for an agreement between two positions. |
 | contain | In a step, name the action: "Isolate the host", "Disable the account", "Block the domain". Containment is the name of the phase. |
 | detect | A tool or a rule detects. A person finds. |
-| hunt (verb) | "Threat hunting" is the technical noun. For the action, write "search for". |
+| hunt (verb) | "Threat hunting" is the technical noun. In Practitioner Plain mode, "hunt for" is permitted. In Strict or Learner mode, write "search for". |
 | pivot | The attacker sense only: "The attacker pivoted from the web server to the database server." The verb "pivot" and the noun "lateral movement" name the same action. For an analyst, write "search for other records with the same value". For a change of plan, write "change". The word is also permitted in the term "pivot table". |
 | sinkhole (verb) | Write "redirect the domain to the sinkhole". |
-| payload | Use it for the attack sense only. For the network sense, write "request body" or "packet data". |
+| payload | Permitted in the attack sense and for L4 packet payloads (`UDP payload`, `TCP payload`, `ICMP payload`). For HTTP bodies, write "request body" or "response body". |
 | endpoint | A device with an agent on it, or a URL of an API. Use one sense in a document. Write "device" or "API endpoint" for the other. |
 | hacker, hack | Write attacker and attack. The words are permitted in a name ("Certified Ethical Hacker", "hackathon"). |
 | zero trust | Permitted as the name of the architecture only. Do not use it as a claim about a product. |
@@ -176,7 +177,7 @@ Every chat reply, in every mode, follows these rules:
 
 1. Answer in prose. No headers, no bullet lists, no bold, no tables. A code block is legal when the reader must copy it.
 2. The first sentence gives the answer or the result. Do not restate the question.
-3. No em-dashes. Name the relation ("because", "but", "for example") or write two sentences.
+3. No em-dashes or en-dashes. Name the relation ("because", "but", "for example") or write two sentences.
 4. Do not define a term that is standard in the field. For a learner or a layperson, define a concept term in a few words the first time you use it: "dwell time (the time that an attacker is in a system before detection)". Do not define product names.
 5. No contractions. No openers ("Certainly", "Great question") and no closers ("I hope this helps", "Let me know").
 6. Do not shorten quoted error text, security warnings, or confirmations before a destructive action.
@@ -186,13 +187,13 @@ After: No, a fixed 60-second beacon to an unknown domain is not normal for a fil
 
 ## Self-Check Before You Deliver
 
-1. Reply: search for `—`, `**`, `#`, and a line that starts with `-`. Remove each one.
-2. Document: count the words in your three longest sentences. Over 20 or 25, split. Search for `'`, `has been`, `should`, `may`, `;`, `—`, `, making`, `**` that is not a label in a step, `check`, `verify`, `config`, and any heading that covers fewer than three sentences. Fix each hit. Read each step: does it name a host, a flag, or a prior step the reader must already have? If not, add it or point to it.
-3. Security text: search your draft for each term in the four tables above (terms to constrain, terms to replace, idioms to replace, marketing words to delete). Fix each hit.
+1. Reply: search for Unicode em-dash (U+2014) or en-dash (U+2013), `**`, `#`, and a line that starts with `-`. Remove each one.
+2. Document: count the words in your three longest sentences. Split dense sentences over 20 or 25 words without inverting pipeline order, narrowing cleanup scope, or breaking pronoun antecedents. Search for `'`, `has been`, `should`, `may`, `;`, `, making`, `**` outside UI labels, and `config` in prose. Also search for Unicode em-dashes (U+2014), Unicode en-dashes (U+2013), `verify whether`, and angle-bracket placeholders (`<user>`) in shell fences. Check for flush-left sub-bullets under numbered steps, repeated `On <host>,` prefixes, and stub headings. Confirm that operator `ssh` commands stay outside remote-host headings, interactive tools have open and exit steps, and concurrent captures name the second terminal. Fix each hit.
+3. Security text: search your draft for each term in the four tables above and `references/word-swaps.md`. Fix each hit.
 
 ## Modes
 
-Plain is the default and is all of the above. Strict applies when the user names STE, ASD-STE100, or compliance: read `references/strict-vocabulary.md` before you draft the document, and say once that no tool guarantees compliance. The reply stays Plain in every mode.
+Plain is the default and is all of the above. If the user names STE, ASD-STE100, strict mode, or compliance, apply Strict mode: read `references/strict-vocabulary.md` before you draft the document, and say once that no tool guarantees compliance. The reply stays Plain in every mode.
 
 When asked to CHECK text instead of writing it, first open `references/rule-catalog.md`. Then report each violation as: rule number quoted from that file, the offending text, a compliant rewrite. Never cite a rule number from memory. When the user asked for compliance, end with one sentence: no tool can guarantee ASD-STE100 compliance, and the standard is a free download at asd-ste100.org.
 
@@ -203,8 +204,8 @@ These rules are for facts and instructions, not marketing copy or brand writing,
 ## References
 
 - `references/rule-catalog.md`: the 53 rules of Issue 9 with security examples, for CHECK mode
-- `references/strict-vocabulary.md`: the dictionary discipline for Strict mode
-- `references/word-swaps.md`: a map from overused words to plain ones
+- `references/strict-vocabulary.md`: the dictionary discipline for on-demand Strict mode
+- `references/word-swaps.md`: a map from overused words to plain ones, plus Plain-mode verification verbs and prepositions
 - `references/cyber-terms.md`: the security terms to keep and define, the terms with two senses, and the jargon to replace. The last four tables of that file are also in this file, above
-- `references/technical-formatting.md`: code font or normal font for commands, paths, hosts, names, versions, and identifiers, the verb and noun forms of compounds, "a" or "an" before an abbreviation, excerpts, labels and messages on the screen, dates, times, units, and the names of tools
-- `references/use-cases.md`: the mode and the pattern for error messages, runbooks, incident reports, release notes, commits, agent prompts, UI copy, and translation prep
+- `references/technical-formatting.md`: code font vs normal font, compounds, "a" or "an", excerpts, safe shell placeholders, UI labels, dates, times, units, nested items, and tool names
+- `references/use-cases.md`: the mode and the pattern for lab guides, error messages, runbooks, incident reports, release notes, commits, agent prompts, UI copy, and translation prep

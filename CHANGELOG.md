@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- OpenCode: `src/hooks/opencode-plugin.mjs` now has one default export, `{ id, server, setup }`, in place of the named export `CyberSimpleEnglish`. The `server` entry is the file check for the current runtime. The `setup` entry is for the v2 plugin API (`@opencode-ai/plugin/v2`) and registers the skill from the clone. The v2 plugin API has no hook on a tool call, so the file check does not run there. The `plugin` and `instructions` entries of `opencode.json` do not change. Tested live with OpenCode 1.19.6 on the two runtimes.
+
 ## 1.1.0, 2026-12-04
 
 Refinements to Plain practitioner mode, lab-guide writing rules, cybersecurity terminology, and deterministic linting:

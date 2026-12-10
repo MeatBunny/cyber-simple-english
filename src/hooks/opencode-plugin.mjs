@@ -1,11 +1,19 @@
 // OpenCode plugin for Cyber Simple English.
 //
 // Add the absolute path of this file to the "plugin" array of opencode.json.
-// After a write or an edit of a Markdown file, the plugin runs the same file
-// check as the Claude Code hook (lint_hook.py) and adds the hits to the tool
-// output. The check is advisory. The rules and the term table do not come from
-// this plugin: load them with the "instructions" field (see "OpenCode" in the
-// README). OpenCode has no check of the chat reply.
+// The default export is one object that the two plugin formats of OpenCode
+// both read:
+//
+// - "server" is for the current runtime. After a write or an edit of a
+//   Markdown file, it runs the same file check as the Claude Code hook
+//   (lint_hook.py) and adds the hits to the tool output. The check is advisory.
+// - "setup" is for the v2 runtime (@opencode-ai/plugin/v2). It registers the
+//   skill in this clone. The v2 plugin API has no hook on a tool call, so the
+//   file check does not run there.
+//
+// The rules and the term table do not come from this plugin: load them with
+// the "instructions" field (see "OpenCode" in the README). OpenCode has no
+// check of the chat reply.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -13,6 +21,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE_TOOLS = new Set(['write', 'edit']);
+
+// The directory that holds the skill directory of this clone.
+export const SKILLS_DIR = path.resolve(here, '..', '..', 'skills');
 
 // The file check reads a Claude Code PostToolUse event, so the plugin sends one.
 export function fileCheck(filePath, cwd) {
@@ -24,7 +35,7 @@ export function fileCheck(filePath, cwd) {
   return run.status === 2 ? run.stderr.trim() : '';
 }
 
-export const CyberSimpleEnglish = async ({ directory }) => {
+async function server({ directory }) {
   return {
     'tool.execute.after': async (input, output) => {
       if (!FILE_TOOLS.has(input.tool)) {
@@ -36,4 +47,12 @@ export const CyberSimpleEnglish = async ({ directory }) => {
       }
     },
   };
-};
+}
+
+async function setup(context) {
+  await context.skill.transform((draft) => {
+    draft.source({ type: 'directory', path: SKILLS_DIR });
+  });
+}
+
+export default { id: 'cyber-simple-english', server, setup };

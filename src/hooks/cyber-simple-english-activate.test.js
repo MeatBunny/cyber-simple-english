@@ -116,8 +116,8 @@ test('sends the whole cyber term table in parts that fit the cap', () => {
 });
 
 test('the OpenCode plugin checks a Markdown file', async () => {
-  const plugin = await import('./opencode-plugin.mjs');
-  const hooks = await plugin.CyberSimpleEnglish({ directory: os.tmpdir() });
+  const plugin = (await import('./opencode-plugin.mjs')).default;
+  const hooks = await plugin.server({ directory: os.tmpdir() });
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cse-')), 'runbook.md');
   fs.writeFileSync(file, 'Then remediate the host.\n');
   const result = { output: 'Wrote file successfully.' };
@@ -126,6 +126,17 @@ test('the OpenCode plugin checks a Markdown file', async () => {
   const other = { output: 'ok' };
   await hooks['tool.execute.after']({ tool: 'bash', args: { command: 'ls' } }, other);
   assert.equal(other.output, 'ok');
+});
+
+test('the OpenCode plugin has the v1 and the v2 entry points', async () => {
+  const { default: plugin, SKILLS_DIR } = await import('./opencode-plugin.mjs');
+  assert.equal(plugin.id, 'cyber-simple-english');
+  assert.equal(typeof plugin.server, 'function');
+  const sources = [];
+  const context = { skill: { transform: async (callback) => callback({ source: (source) => sources.push(source) }) } };
+  await plugin.setup(context);
+  assert.deepEqual(sources, [{ type: 'directory', path: SKILLS_DIR }]);
+  assert.ok(fs.existsSync(path.join(SKILLS_DIR, 'cyber-simple-english', 'SKILL.md')));
 });
 
 test('an oversized prompt falls back instead of getting cut mid-sentence', () => {

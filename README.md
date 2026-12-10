@@ -85,6 +85,10 @@ git clone https://github.com/MeatBunny/cyber-simple-english ~/.config/opencode/c
 
 Then add the absolute path of `src/hooks/opencode-plugin.mjs` in the clone to the `plugin` array of `opencode.json`.
 
+The plugin file has the two plugin formats of OpenCode in one default export. The `server` entry is for the current runtime and does the file check. The `setup` entry is for the v2 runtime (`@opencode-ai/plugin/v2`) and registers the skill from the clone. The v2 plugin API has no hook on a tool call, so the file check does not run there.
+
+Keep the `plugin` key. OpenCode 1.19.6 runs its sessions on the current runtime, which ignores the v2 key `plugins`. The v2 runtime reads `plugin` and `instructions` as they are.
+
 ### Google Antigravity
 
 ```

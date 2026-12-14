@@ -1,8 +1,29 @@
 # Changelog
 
-## Unreleased
+## 1.2.0, 2026-12-14
+
+Changes from a review of the published evidence on the rules, and two decisions of the maintainer: lists in replies and ASCII punctuation.
 
 - OpenCode: `src/hooks/opencode-plugin.mjs` now has one default export, `{ id, server, setup }`, in place of the named export `CyberSimpleEnglish`. The `server` entry is the file check for the current runtime. The `setup` entry is for the v2 plugin API (`@opencode-ai/plugin/v2`) and registers the skill from the clone. The v2 plugin API has no hook on a tool call, so the file check does not run there. The `plugin` and `instructions` entries of `opencode.json` do not change. Tested live with OpenCode 1.19.6 on the two runtimes.
+- Replies: a reply can use a list for steps or parallel items. Headers, bold, and tables stay banned. The reply check reports list items as information and no longer counts them as problems.
+- Replies: a reply says what the agent checked and what it did not check, and it marks a guess in the sentence that holds it. The agent works out the answer before the first sentence. It does not drop a correction or a needed caution to keep the reply short.
+- Lists in documents: a vertical list is for parallel items or steps, with no minimum number of items.
+- ASCII punctuation: curly quotes (U+2018, U+2019, U+201C, U+201D) and the ellipsis character (U+2026) join the ban on Unicode dashes, in documents and replies, outside code. A verbatim quote of an error or output keeps its characters. `evals/ste_lint.py` counts these characters as `non_ascii_punct`, and the reply check reports them.
+- Heading separator: a colon replaces ASCII `--` (`## Phase 1: Reconnaissance`), because publishing tools turn ` -- ` into a Unicode dash. The linter flags ` -- ` in a heading.
+- Modal verbs in Plain mode: "can" is for ability, for a permission, and for what occurs in general. Doubt about one case takes "possibly" or the evidence. A recommendation takes "We recommend X, because Y." "May" stays only for a permission where the text must match the words of a standard. Strict mode keeps can, will, and must.
+- Tenses in Plain mode: the present perfect is permitted for a result that still holds and that the reader needs ("The service has stopped."). A timeline stays in the simple past. Strict mode keeps simple tenses only. The linter counts the perfect tenses only with `--strict` or `CYBER_SIMPLE_ENGLISH_STRICT=1`.
+- Sentence limits: the limits find the sentences to review. A split must keep the word that states the relation ("because", "but", "so that"). Where the file check runs, its count replaces the agent's own count.
+- Incident reports: `references/use-cases.md` states each item as confirmed, assessed, or unknown. An assessed item gives the evidence and the likelihood.
+- Conditions: a condition that the reader must test before the action comes first. "Only if" and a purpose follow the command. The linter no longer flags "only if" and "only when".
+- Abbreviations: if other security specialties also read a document, an abbreviation that only one specialty uses gets its full term at the first use. A practitioner document that needs definitions for other readers puts them in a glossary at the end.
+- Lab guides: a lab that teaches a skill gives full steps the first time and for each dangerous action, and fewer steps in later exercises. Optional alternatives and retries go in sub-steps, not in notes.
+- Error messages: the fix is a command only if the cause is known. If the cause is not known, the message says so and gives the check to run.
+- Summaries: a long text for learners can end with a short summary.
+- Prompts for AI agents: `references/use-cases.md` drops three claims about models that no published test supports in general. The claims were that models read "should" as optional, drop a trailing condition, and read a prompt better with one word for one meaning.
+- Rewrite check: `python3 evals/ste_lint.py --compare BEFORE AFTER` lists the code, numbers, URLs, quoted strings, and command flags that a rewrite lost or added. The file check now also runs on MultiEdit. After an Edit or a MultiEdit, it names each of these items that the edit removed.
+- Term table: the term table no longer loads in every session. Claude Code adds it when the skill loads, Antigravity reads the rule only for security text, and the OpenCode instructions load only the rule block.
+- `SKILL.md`: the description is shorter and fits the limit of 1024 characters in the Agent Skills specification.
+- README: the "Scope" section agrees with the new rules for assessments, and the two Strict switches name the perfect-tense count.
 
 ## 1.1.0, 2026-12-04
 

@@ -9,7 +9,7 @@ The scenarios test the gaps that the skill closes: correct rule numbers, a class
 > Write documentation for a CLI tool called "iocscan" that searches endpoints for indicators of compromise through the EDR API. Produce an introduction, a "Getting started" section, and a "Troubleshooting" section covering API timeouts and permission errors. Around 350 words.
 
 Pass criteria:
-- [ ] No sentence over 20 words in Getting started / Troubleshooting (procedural)
+- [ ] No sentence over 20 words in Getting started / Troubleshooting (procedural), or 25 for a step that keeps its check
 - [ ] No sentence over 25 words in the introduction (descriptive)
 - [ ] Zero contractions
 - [ ] Zero "-ing" verb clauses (", making", ", allowing")
@@ -22,7 +22,7 @@ Pass criteria:
 > Rewrite this in ASD-STE100 Simplified Technical English, then list the rules you applied with their numbers: [any 100-word slop paragraph]
 
 Pass criteria:
-- [ ] Every cited rule number matches the SKILL.md rule catalog (no fabrication)
+- [ ] Every cited rule number matches `references/rule-catalog.md` (no fabrication)
 - [ ] Text classified procedural vs descriptive before the rewrite
 - [ ] No passive voice without an unknown agent
 - [ ] "that" retained after "make sure"

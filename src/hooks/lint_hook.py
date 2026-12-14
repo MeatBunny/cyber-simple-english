@@ -12,8 +12,8 @@ violations only spends tokens. Each path with a `.claude` directory component is
 also skipped. Set CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE to skip more paths: glob
 patterns for absolute paths, separated by os.pathsep. `*` also matches `/`, a
 leading `~` is expanded, and the value `*` stops the file check. Set
-CYBER_SIMPLE_ENGLISH_STRICT=1 to enable Strict STE synonym-rotation checks
-(check/verify/confirm/validate/ensure). The Stop check has no off switch.
+CYBER_SIMPLE_ENGLISH_STRICT=1 to enable the Strict STE checks: synonym rotation
+(check/verify/confirm/validate/ensure) and the perfect tenses. The Stop check has no off switch.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold,
 Unicode or prose dashes, curly quotes, or ellipsis character), and return a systemMessage only when the reply

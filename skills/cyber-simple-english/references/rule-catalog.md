@@ -50,7 +50,9 @@ After: the timeout value for the heartbeat of the EDR agent
 | 3.6 | Active voice. In descriptive text, passive is legal only when the agent is unknown. To repair an agentless passive, use "you" (the reader) or "we" (your company): "Agents are not installed on the lab hosts" -> "We do not install agents on the lab hosts." |
 | 3.7 | Describe an action with a verb, not a noun ("compress the file", not "perform compression of the file"). |
 
-Approved modals: can, will, must. Banned: should, would, may, might, could. The modal ladder at the end of this file gives the replacement for each banned modal.
+Tenses in Plain mode (an editorial rule of this project): the present perfect is permitted for a result that still holds and that the reader needs: "The service has stopped." A timeline stays in the simple past. Rules 3.2 and 3.4 apply in full in Strict mode.
+
+Approved modals: can, will, must. Banned: should, would, may, might, could. In Plain mode, "may" is permitted for a permission where the text must match the words of a standard. The modal ladder at the end of this file gives the replacement for each banned modal.
 
 Active subject and remediation scope (editorial rules of this project): keep the practitioner as the active subject. Do not anthropomorphize log files ("Use these log files to correlate ...", not "These log files correlate ..."). For remediation and hardening scope, prefer impersonal phrasing ("that are no longer required" instead of "that you no longer need").
 
@@ -159,11 +161,14 @@ General recommendations: keep "that" (GR-1) and put the primary verb first befor
 | You wrote | Write instead |
 |---|---|
 | should (requirement) | must |
-| should (recommendation) | Delete it, or state it as fact: "X is better because Y." |
+| should (recommendation) | "We recommend X, because Y." Do not delete the recommendation. |
 | should (inverted conditional: "should a failure occur") | if: "If a failure occurs" |
-| may / might / could (possibility) | can |
-| may (permission) | can |
+| may / might / could (ability, or what occurs in general) | can |
+| may / might / could (doubt about one case) | "possibly", or give the evidence: "The stop is possibly a sign of tampering." |
+| may (permission) | can. In Plain mode, keep "may" where the text must match the words of a standard. |
 | would (hypothetical) | can, or restructure: "If X occurs, Y occurs." |
+
+The STE dictionary approves "possibly" and "recommend", so Strict mode uses this ladder too, with no exception for "may".
 
 ## Signs of AI Writing
 

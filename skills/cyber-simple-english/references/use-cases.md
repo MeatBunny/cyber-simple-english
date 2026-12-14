@@ -33,12 +33,12 @@ Mode: procedural. A SOC runbook is a maintenance manual, which is the text type 
 
 ## Incident reports and postmortems
 
-Mode: descriptive, simple past only. A timeline in present perfect ("we have identified") hides when things happened.
+Mode: descriptive. Write the timeline in the simple past. A timeline in present perfect ("we have identified") hides when things happened.
 
 > Before: We have identified suspicious activity that may have impacted a user account.
 > After: At 09:20 UTC, the attacker signed in to the account of one finance user from an unfamiliar IP address. The SOC disabled the account at 09:41 UTC.
 
-STE bans hedges such as "may have impacted". The report states what is known and says "unknown" for the rest.
+State each item as confirmed, assessed, or unknown. For an assessed item, give the evidence and the likelihood: "Assessed, likely: the attacker read the mailbox. Evidence: 14 access events from the same address." A modal verb such as "may have impacted" is not an assessment, because it gives no evidence and no likelihood. In Strict mode, use the approved words: known, possible or very possible, and unknown, with "indication" for evidence.
 
 ## Commit messages and PR descriptions
 

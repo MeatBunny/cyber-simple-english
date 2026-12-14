@@ -32,9 +32,11 @@ def test_post_tool_use_prints_the_offending_text_and_line_number():
         path = pathlib.Path(d, "notes.md")
         path.write_text("# Title\n\nYou should check this. It has been done.\n", encoding="utf-8")
         code, out, err = run(post(str(path)))
+        strict = run(post(str(path)), env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"})[2]
     assert code == 2, (code, err)
     assert "line 3, banned_modal: should" in err, err
-    assert "line 3, perfect_tense: has been" in err, err
+    assert "perfect_tense" not in err, err
+    assert "line 3, perfect_tense: has been" in strict, strict
 
 def test_post_tool_use_names_the_cyber_terms_to_replace():
     with tempfile.TemporaryDirectory() as d:

@@ -2,12 +2,14 @@
 """Deterministic ASD-STE100 violation counter for benchmark runs.
 
 Counts mechanical violations that a regex can catch: sentence length,
-contractions, banned modals, perfect tenses, "-ing" clauses, semicolons,
+contractions, banned modals, "-ing" clauses, semicolons,
 Unicode em/en-dashes (including in headings and numeric ranges), spaced
 prose dashes and a spaced ASCII -- in a heading, curly quotes and the
 ellipsis character, Latin abbreviations, slop words, trailing conditions,
 "verify whether", angle-bracket placeholders in fenced shell code blocks,
-and synonym rotation.
+and synonym rotation. --strict adds the Strict STE checks: rotation of the
+verification verbs and the perfect tenses, which Plain mode permits for a
+result that still holds.
 
 Known ceiling: this is a regex pass, not a grammar parser. It undercounts
 (no passive-voice detection, no part-of-speech checks) and it can miscount
@@ -209,7 +211,7 @@ def lint_detail(text, text_type, strict=False):
         add("contraction", m)
     for m in BANNED_MODALS.finditer(body):
         add("banned_modal", m)
-    for m in PERFECT.finditer(body):
+    for m in PERFECT.finditer(body) if strict else ():
         add("perfect_tense", m)
     for m in ING_CLAUSE.finditer(body):
         add("ing_clause", m)
@@ -253,7 +255,7 @@ def lint(text, text_type, strict=False):
     counts["sentence_over_limit"] = sum(1 for n in lengths if n > limit)
     counts["contraction"] = len(CONTRACTION.findall(body))
     counts["banned_modal"] = len(BANNED_MODALS.findall(body))
-    counts["perfect_tense"] = len([m for m in PERFECT.finditer(body)])
+    counts["perfect_tense"] = len(PERFECT.findall(body)) if strict else 0
     counts["ing_clause"] = len(ING_CLAUSE.findall(body))
     counts["semicolon"] = body.count(";")
     counts["em_dash"] = (len(UNICODE_DASH.findall(prose_with_headings)) + len(heading_dashes(prose_with_headings))
@@ -419,7 +421,8 @@ def self_test():
     assert slop["violations"]["sentence_over_limit"] >= 1, slop
     assert slop["violations"]["banned_modal"] >= 1, slop
     assert slop["violations"]["contraction"] >= 1, slop
-    assert slop["violations"]["perfect_tense"] >= 1, slop
+    assert slop["violations"]["perfect_tense"] == 0, slop
+    assert lint(SLOP_FIXTURE, "procedural", strict=True)["violations"]["perfect_tense"] >= 1
     assert slop["violations"]["ing_clause"] >= 1, slop
     assert slop["violations"]["semicolon"] == 1, slop
     assert slop["violations"]["latin_abbrev"] >= 1, slop
@@ -427,6 +430,10 @@ def self_test():
     assert slop["violations"]["trailing_condition"] >= 1, slop
     assert slop["violations"]["synonym_rotation"] >= 1, slop
     assert clean["violations_total"] == 0, clean
+    # The permitted forms for doubt, assessment, and recommendation get no hit.
+    hedge = ("The stop is possibly a sign of tampering. Assessed, likely: the attacker read the mailbox. "
+             "We recommend a reset, because the token is old.")
+    assert lint(hedge, "descriptive")["violations_total"] == 0
     assert lint("We delve into the landscape.", "descriptive")["violations"]["slop_word"] == 2
     assert dashes["violations"]["em_dash"] == 7, dashes
     dash_detail = lint_detail(DASH_FIXTURE, "procedural")

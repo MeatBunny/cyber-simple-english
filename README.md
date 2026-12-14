@@ -6,9 +6,9 @@ This agent skill makes an AI coding agent write cybersecurity documentation, tra
 
 Use the skill for text that tells the reader what to do or what happened: runbooks, playbooks, training modules, lab guides, incident notes, READMEs, error messages, release notes, status updates, and chat replies.
 
-Do not use it for text that evaluates or persuades:
+Do not use it for text that argues or persuades:
 
-- A risk narrative or an executive summary needs words such as "likely" and "may indicate". The rules ban these words.
+- A risk narrative or an executive summary argues for a decision. Plain mode permits an assessment with its evidence and a likelihood ("Assessed, likely: the attacker read the mailbox."), but the rules give no pattern for an argument.
 - A breach notification, an attestation, or a legal filing has wording that a law or a contract fixes.
 - Marketing text needs persuasion. The rules delete it.
 
@@ -41,7 +41,7 @@ The output style is optional. Select it in `/config` under **Output style**, or 
 {"outputStyle": "cyber-simple-english:cyber-simple-english"}
 ```
 
-To exclude files from the file check, set `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` to a list of glob patterns for absolute paths. Separate the patterns with `:` (on Windows, with `;`). To stop the file check, set the variable to `*`. To enable Strict STE synonym-rotation checks (`check`/`verify`/`confirm`/`validate`/`ensure`) in the file hook, set `CYBER_SIMPLE_ENGLISH_STRICT=1`.
+To exclude files from the file check, set `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` to a list of glob patterns for absolute paths. Separate the patterns with `:` (on Windows, with `;`). To stop the file check, set the variable to `*`. To enable the Strict STE checks in the file hook, set `CYBER_SIMPLE_ENGLISH_STRICT=1`. They count synonym rotation (`check`/`verify`/`confirm`/`validate`/`ensure`) and the perfect tenses.
 
 ### OpenAI Codex
 
@@ -114,7 +114,7 @@ Ask the agent for technical writing, or say "rewrite this with cyber-simple-engl
 
 ## Lint a file without an agent
 
-`evals/ste_lint.py` counts the violations of the writing rules (pass `--strict` to also enforce Strict STE verification-verb rotation). `tools/ste-dictionary/ste_dict_lint.py` counts the security terms to replace. The start of each file gives the usage and the limits.
+`evals/ste_lint.py` counts the violations of the writing rules. Pass `--strict` to also count the Strict STE checks: verification-verb rotation and the perfect tenses. `tools/ste-dictionary/ste_dict_lint.py` counts the security terms to replace. The start of each file gives the usage and the limits.
 
 `ste_dict_lint.py` can also count the words that the STE dictionary does not approve. The repository cannot include the dictionary, so you must build the word lists from your own copy of the standard. ASD supplies the Issue 9 PDF at no cost on [request](https://www.asd-ste100.org/request.html). The commands below need `pdftotext`. The file names in the commands are fixed.
 

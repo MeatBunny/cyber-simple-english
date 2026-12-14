@@ -22,12 +22,12 @@ const FALLBACK_CONTEXT = `CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY
 
 Apply these writing rules, built on ASD-STE100, to cybersecurity documentation, training material, and runbooks. Use short sentences, active voice, one term for one meaning, and conditions before commands. Do not change code, identifiers, commands, or quoted errors.`;
 
-const HEADER = [
-  'CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY',
-  '',
-  'Follow these writing rules without waiting for the user to name the skill. The full skill, with the rule catalog and the check mode, is at skills/cyber-simple-english/SKILL.md in this plugin. Read it for a compliance check or for strict mode.',
-  '',
-].join('\n');
+const SKILL_FILE = 'The full skill, with the rule catalog and the check mode, is at skills/cyber-simple-english/SKILL.md in this plugin. Read it for a compliance check or for strict mode.';
+const SKILL_TOOL = 'The full skill, with the rule catalog and the check mode, is the cyber-simple-english skill. Load it with the Skill tool for a compliance check or for strict mode.';
+
+function header(skill) {
+  return `CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY\n\nFollow these writing rules without waiting for the user to name the skill. ${skill}\n`;
+}
 
 function candidates(pluginRoot, hookDirectory, relative) {
   const roots = [];
@@ -133,11 +133,11 @@ function ruleBlock(content) {
   return second === -1 ? rest : rest.slice(0, second);
 }
 
-function buildContext(promptText, pointer = '') {
+function buildContext(promptText, pointer = '', skill = SKILL_FILE) {
   if (!promptText) {
     return FALLBACK_CONTEXT;
   }
-  const out = HEADER + ruleBlock(stripFrontmatter(promptText)).trim() + pointer;
+  const out = header(skill) + ruleBlock(stripFrontmatter(promptText)).trim() + pointer;
   if (out.length > MAX_CHARS) {
     process.stderr.write(`cyber-simple-english hook: payload is ${out.length} characters, over the ${MAX_CHARS} cap; sending the fallback ruleset\n`);
     return FALLBACK_CONTEXT;
@@ -154,8 +154,9 @@ function main() {
     return;
   }
   // Claude Code gets the table from the skill. Codex has no "--cyber" commands, so it gets the path of the table.
-  const pointer = args.includes('--skill-pointer') ? SKILL_POINTER : cyberPointer(pluginRoot, __dirname);
-  process.stdout.write(buildContext(readFirstFile(promptCandidates(pluginRoot, __dirname)), pointer));
+  const claude = args.includes('--skill-pointer');
+  const pointer = claude ? SKILL_POINTER : cyberPointer(pluginRoot, __dirname);
+  process.stdout.write(buildContext(readFirstFile(promptCandidates(pluginRoot, __dirname)), pointer, claude ? SKILL_TOOL : SKILL_FILE));
 }
 
 if (require.main === module) {
@@ -166,7 +167,9 @@ module.exports = {
   FALLBACK_CONTEXT,
   MAX_CHARS,
   CYBER_PARTS,
+  SKILL_FILE,
   SKILL_POINTER,
+  SKILL_TOOL,
   buildContext,
   cyberEvent,
   cyberPart,

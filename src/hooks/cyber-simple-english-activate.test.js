@@ -10,7 +10,9 @@ const {
   MAX_CHARS,
   buildContext,
   CYBER_PARTS,
+  SKILL_FILE,
   SKILL_POINTER,
+  SKILL_TOOL,
   cyberEvent,
   cyberPart,
   cyberParts,
@@ -105,6 +107,14 @@ test('the Claude Code session hook points to the skill, inside the cap', () => {
   assert.ok(out.endsWith(SKILL_POINTER) && out.length <= MAX_CHARS, `${out.length}`);
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).hooks;
   assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.command.split('.js" ')[1]), ['--skill-pointer']);
+});
+
+test('Claude Code gets the Skill tool line and Codex gets the file line', () => {
+  for (const [args, own, other] of [[['--skill-pointer'], SKILL_TOOL, SKILL_FILE], [[], SKILL_FILE, SKILL_TOOL]]) {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '' }, encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    assert.ok(r.stdout.includes(own) && !r.stdout.includes(other), r.stdout.slice(0, 300));
+  }
 });
 
 test('sends the whole cyber term table in parts that fit the cap', () => {

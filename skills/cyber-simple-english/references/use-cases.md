@@ -30,7 +30,7 @@ Mode: procedural. A SOC runbook is a maintenance manual, which is the text type 
 
 - Every step is imperative, one instruction per step. A condition that the reader must test comes first.
 - A warning comes before its step: command first, risk second.
-- No sentence has more than 20 words.
+- No sentence has more than 20 words, but a step can reach 25 words to keep a command, its constraint, and its check together.
 
 ## Incident reports and postmortems
 

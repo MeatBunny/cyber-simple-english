@@ -20,7 +20,7 @@ Changes from a review of the published evidence on the rules, and two decisions 
 - Error messages: the fix is a command only if the cause is known. If the cause is not known, the message says so and gives the check to run.
 - Summaries: a long text for learners can end with a short summary.
 - Prompts for AI agents: `references/use-cases.md` drops three claims about models that no published test supports in general. The claims were that models read "should" as optional, drop a trailing condition, and read a prompt better with one word for one meaning.
-- Rewrite check: `python3 evals/ste_lint.py --compare BEFORE AFTER` lists the code, numbers, URLs, quoted strings, and command flags that a rewrite lost or added. The file check now also runs on MultiEdit. After an Edit or a MultiEdit, it names each of these items that the edit removed.
+- Rewrite check: `python3 evals/ste_lint.py --compare BEFORE AFTER` lists the code, numbers, URLs, quoted strings, and command flags that a rewrite lost or added. In Claude Code, the file check now also runs on MultiEdit. After an Edit or a MultiEdit, it names each of these items that the edit removed.
 - Term table: the term table no longer loads in every session. Claude Code adds it when the skill loads, Antigravity reads the rule only for security text, and the OpenCode instructions load only the rule block.
 - `SKILL.md`: the description is shorter and fits the limit of 1024 characters in the Agent Skills specification.
 - README: the "Scope" section agrees with the new rules for assessments, and the two Strict switches name the perfect-tense count.

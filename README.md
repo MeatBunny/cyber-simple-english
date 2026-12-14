@@ -30,7 +30,7 @@ The plugin installs these items:
 - The skill
 - A hook that loads the rules in each session
 - A hook that adds the term table to the skill
-- A check of each Markdown file that the agent writes
+- A check of each Markdown file that the agent writes or edits
 - A check of each reply
 - An output style
 

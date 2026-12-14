@@ -10,6 +10,8 @@ const {
   MAX_CHARS,
   buildContext,
   CYBER_PARTS,
+  SKILL_POINTER,
+  cyberEvent,
   cyberPart,
   cyberParts,
   cyberPointer,
@@ -98,14 +100,25 @@ test('names the absolute path of the cyber term table, inside the cap', () => {
   assert.equal(cyberPointer('/nonexistent', '/nonexistent/a/b'), '');
 });
 
+test('the Claude Code session hook points to the skill, inside the cap', () => {
+  const out = buildContext(fs.readFileSync(REPO_PROMPT, 'utf8'), SKILL_POINTER);
+  assert.ok(out.endsWith(SKILL_POINTER) && out.length <= MAX_CHARS, `${out.length}`);
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).hooks;
+  assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.command.split('.js" ')[1]), ['--skill-pointer']);
+});
+
 test('sends the whole cyber term table in parts that fit the cap', () => {
   const file = path.resolve(__dirname, '..', '..', 'skills', 'cyber-simple-english', 'references', 'cyber-terms.md');
   const text = fs.readFileSync(file, 'utf8').trim();
   const parts = cyberParts(text);
   assert.equal(parts.join('\n'), text);
   assert.ok(parts.length <= CYBER_PARTS, `${parts.length} parts, but plugin.json runs ${CYBER_PARTS} commands`);
-  const manifest = fs.readFileSync(path.resolve(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8');
-  assert.equal((manifest.match(/--cyber \d/g) || []).length, CYBER_PARTS);
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).hooks;
+  const skill = hooks.PostToolUse.find((entry) => entry.matcher === 'Skill');
+  for (const entry of [skill, hooks.UserPromptExpansion[0]]) {
+    assert.deepEqual(entry.hooks.map((h) => h.command.split('.js" ')[1]), Array.from({ length: CYBER_PARTS }, (_, i) => `--cyber ${i + 1}`));
+  }
+  assert.ok(new RegExp(hooks.UserPromptExpansion[0].matcher).test('cyber-simple-english:cyber-simple-english'));
   for (let n = 1; n <= parts.length; n += 1) {
     const out = cyberPart(undefined, __dirname, n);
     assert.ok(out.length <= MAX_CHARS, `part ${n} is ${out.length} characters`);
@@ -113,6 +126,30 @@ test('sends the whole cyber term table in parts that fit the cap', () => {
   }
   assert.equal(cyberPart(undefined, __dirname, parts.length + 1), '');
   assert.equal(cyberPart('/nonexistent', '/nonexistent/a/b', 1), '');
+});
+
+test('sends a part only when the event loads this skill', () => {
+  const sent = (event) => cyberEvent(JSON.stringify(event), 'PART');
+  for (const event of [
+    { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'cyber-simple-english:cyber-simple-english' } },
+    { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'cyber-simple-english' } },
+    { hook_event_name: 'UserPromptExpansion', command_name: 'cyber-simple-english:cyber-simple-english' },
+  ]) {
+    assert.deepEqual(JSON.parse(sent(event)), { hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: 'PART' } });
+  }
+  assert.equal(sent({ hook_event_name: 'PostToolUse', tool_input: { skill: 'not-cyber-simple-english' } }), '');
+  assert.equal(sent({ hook_event_name: 'UserPromptExpansion', command_name: 'deploy' }), '');
+  assert.equal(cyberEvent(JSON.stringify({ tool_input: { skill: 'cyber-simple-english' } }), ''), '');
+  assert.equal(cyberEvent('not json', 'PART'), '');
+});
+
+test('main() sends a table part as additionalContext when the skill loads', () => {
+  const event = { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'cyber-simple-english:cyber-simple-english' } };
+  const r = spawnSync(process.execPath, [SCRIPT, '--cyber', '1'], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '' }, input: JSON.stringify(event), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'PostToolUse');
+  assert.ok(out.additionalContext.startsWith('CYBERSECURITY TERM TABLE, part 1 of'), out.additionalContext.slice(0, 80));
 });
 
 test('the OpenCode plugin checks a Markdown file', async () => {

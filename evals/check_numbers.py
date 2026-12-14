@@ -9,7 +9,8 @@ Checks:
 - The rule block: prompts/system-prompt.md, rules/AGENTS.md, and output-styles/cyber-simple-english.md
   carry the same text, and SKILL.md carries the same reply rules.
 - rules/cyber-terms.md is a copy of the term table in the skill, after its frontmatter.
-  Antigravity applies a rule only if the frontmatter has `trigger: always_on`.
+  The frontmatter `trigger: model_decision` makes Antigravity load the rule only for a task
+  that matches its description. Without a valid trigger, Antigravity drops the rule.
 - SKILL.md carries a copy of the term table from "## Terms to constrain" to the end.
 - The version string in SKILL.md and the four manifests.
 
@@ -21,6 +22,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+TERMS_FRONTMATTER = ('---\ntrigger: model_decision\n'
+                     'description: "The cybersecurity term table. Read it before you write or check security text."\n---\n\n')
 problems = []
 
 
@@ -39,7 +42,7 @@ def sync():
         problems.append("rules/AGENTS.md (the Antigravity rule) does not start with the rule block of prompts/system-prompt.md")
     table = (ROOT / "skills" / "cyber-simple-english" / "references" / "cyber-terms.md").read_text(encoding="utf-8")
     copy = (ROOT / "rules" / "cyber-terms.md").read_text(encoding="utf-8")
-    if copy != "---\ntrigger: always_on\n---\n\n" + table:
+    if copy != TERMS_FRONTMATTER + table:
         problems.append("rules/cyber-terms.md (the Antigravity copy of the term table) differs from "
                         "skills/cyber-simple-english/references/cyber-terms.md. Make the copy again.")
     if prompt != style:

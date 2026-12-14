@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: model_decision
+description: "The cybersecurity term table. Read it before you write or check security text."
 ---
 
 # Cybersecurity terms

@@ -48,14 +48,17 @@ function cyberPointer(pluginRoot, hookDirectory) {
   return `\n\nCYBERSECURITY TEXT. Before you write or check security text, read ${path.resolve(found)}. It names the security terms to keep, the rulings for terms with two senses, the jargon to replace, and when to define a term.`;
 }
 
+const SKILL_POINTER = '\n\nCYBERSECURITY TEXT. Before you write or check security text, load the cyber-simple-english skill with the Skill tool. When the skill loads, you get the cyber term table. It names the security terms to keep, the rulings for terms with two senses, the jargon to replace, and when to define a term.';
+
 // Claude Code does not let the model read a file inside an installed plugin
 // without a permission prompt, and it denies the read in an unattended run. So
-// the hook sends the cyber term table itself. The cap applies to each hook
-// command, and the table is larger than one cap, so the table goes out in
-// parts: "--cyber 1" prints part 1, "--cyber 2" prints part 2, and so on. A
-// part holds whole sections only. A command for a part that does not exist
-// prints nothing.
-const CYBER_PARTS = 4; // the number of "--cyber" commands in .claude-plugin/plugin.json
+// the hook sends the cyber term table itself, when the skill loads: on
+// PostToolUse of the Skill tool, and on UserPromptExpansion when the user types
+// the skill command. The cap applies to each hook command, and the table is
+// larger than one cap, so the table goes out in parts: "--cyber 1" sends part
+// 1, "--cyber 2" sends part 2, and so on. A part holds whole sections only. A
+// command for a part that does not exist, or for another skill, prints nothing.
+const CYBER_PARTS = 4; // the number of "--cyber" commands for each event in .claude-plugin/plugin.json
 
 function cyberParts(text) {
   const parts = [];
@@ -78,6 +81,22 @@ function cyberPart(pluginRoot, hookDirectory, number) {
     return '';
   }
   return `CYBERSECURITY TERM TABLE, part ${number} of ${parts.length}. Apply it when you write or check security text. You have the full table in these parts. Do not read the file.\n\n${part}`;
+}
+
+// The Skill tool names the skill in tool_input.skill, a typed command in
+// command_name. Plain stdout does not reach the model on PostToolUse, so the
+// part goes out as additionalContext.
+function cyberEvent(input, part) {
+  try {
+    const event = JSON.parse(input);
+    const name = (event.tool_input && event.tool_input.skill) || event.command_name || '';
+    if (part && /(^|[/:])cyber-simple-english$/.test(name)) {
+      return JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: part } });
+    }
+  } catch (error) {
+    // No stdin or not an event: print nothing.
+  }
+  return '';
 }
 
 function promptCandidates(pluginRoot, hookDirectory) {
@@ -129,11 +148,12 @@ function main() {
   const pluginRoot = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT;
   const args = process.argv.slice(2);
   if (args[0] === '--cyber') {
-    process.stdout.write(cyberPart(pluginRoot, __dirname, Number(args[1])));
+    // File descriptor 0 is stdin, which holds the hook event.
+    process.stdout.write(cyberEvent(readFirstFile([0]), cyberPart(pluginRoot, __dirname, Number(args[1]))));
     return;
   }
-  // Codex has no "--cyber" commands, so it gets the path of the table.
-  const pointer = args.includes('--no-pointer') ? '' : cyberPointer(pluginRoot, __dirname);
+  // Claude Code gets the table from the skill. Codex has no "--cyber" commands, so it gets the path of the table.
+  const pointer = args.includes('--skill-pointer') ? SKILL_POINTER : cyberPointer(pluginRoot, __dirname);
   process.stdout.write(buildContext(readFirstFile(promptCandidates(pluginRoot, __dirname)), pointer));
 }
 
@@ -145,7 +165,9 @@ module.exports = {
   FALLBACK_CONTEXT,
   MAX_CHARS,
   CYBER_PARTS,
+  SKILL_POINTER,
   buildContext,
+  cyberEvent,
   cyberPart,
   cyberParts,
   cyberPointer,

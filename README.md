@@ -29,6 +29,7 @@ The plugin installs these items:
 
 - The skill
 - A hook that loads the rules in each session
+- A hook that adds the term table to the skill
 - A check of each Markdown file that the agent writes
 - A check of each reply
 - An output style
@@ -64,18 +65,17 @@ This command uses the [skills CLI](https://github.com/vercel-labs/skills). It in
 
 ### OpenCode
 
-Add these two URLs to the `instructions` array of `opencode.json`. OpenCode then loads the rules and the term table in each session.
+Add this URL to the `instructions` array of `opencode.json`. OpenCode then loads the rules in each session.
 
 ```json
 {
   "instructions": [
-    "https://raw.githubusercontent.com/MeatBunny/cyber-simple-english/main/rules/AGENTS.md",
-    "https://raw.githubusercontent.com/MeatBunny/cyber-simple-english/main/skills/cyber-simple-english/references/cyber-terms.md"
+    "https://raw.githubusercontent.com/MeatBunny/cyber-simple-english/main/rules/AGENTS.md"
   ]
 }
 ```
 
-The URLs do not install the skill. For the check mode and the reference files, also run the `npx skills add` command above.
+The URL does not install the skill. The skill holds the term table, the check mode, and the reference files. To install it, also run the `npx skills add` command above.
 
 The file check is optional and needs Python 3 and a local clone:
 
@@ -95,7 +95,7 @@ Keep the `plugin` key. OpenCode 1.19.6 runs its sessions on the current runtime,
 agy plugin install https://github.com/MeatBunny/cyber-simple-english
 ```
 
-The plugin installs the skill and two rules that are always on: the rule block and the term table.
+The plugin installs the skill and two rules. The rule block is always on. The term table is a rule that the agent reads only for security text.
 
 ### Manual install
 

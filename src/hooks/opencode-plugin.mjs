@@ -11,9 +11,9 @@
 //   skill in this clone. The v2 plugin API has no hook on a tool call, so the
 //   file check does not run there.
 //
-// The rules and the term table do not come from this plugin: load them with
-// the "instructions" field (see "OpenCode" in the README). OpenCode has no
-// check of the chat reply.
+// The rules do not come from this plugin: load them with the "instructions"
+// field (see "OpenCode" in the README). The term table is in the skill, which
+// the agent loads on demand. OpenCode has no check of the chat reply.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';

@@ -25,10 +25,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --no-pointer",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --skill-pointer",
             "timeout": 5,
             "statusMessage": "Loading Cyber Simple English..."
-          },
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "cyber-simple-english:cyber-simple-english",
+        "hooks": [
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --cyber 1",
@@ -61,6 +68,31 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/src/hooks/lint_hook.py\"",
             "timeout": 10,
             "statusMessage": "Cyber Simple English: checking the file..."
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --cyber 1",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --cyber 2",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --cyber 3",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --cyber 4",
+            "timeout": 5
           }
         ]
       }

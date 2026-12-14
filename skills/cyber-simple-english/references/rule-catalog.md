@@ -87,7 +87,7 @@ Sentence rhythm, technical precision, and grammar guards (editorial rules of thi
 | 5.1 | Maximum 20 words per sentence. Warnings and cautions included. |
 | 5.2 | One instruction per sentence, unless two actions happen at the same time. A step can add one sentence for an immediate result or limit. |
 | 5.3 | Write instructions in the imperative: "Isolate the host." |
-| 5.4 | Put a required condition before the command, divided by a comma: "If the scan fails, read the log." |
+| 5.4 | When the reader must know about a condition first, put it before the command, divided by a comma: "If the scan fails, read the log." |
 | 5.5 | Notes give information, never instructions or limits. A limit belongs with its action. Notes test: the procedure must still work for a reader who deletes all notes. |
 
 Before: You'll want to grab the API token from the EDR console before configuring the collector, which you can do under Settings.
@@ -98,6 +98,7 @@ Procedural length note: Rule 5.1 sets a 20-word limit (enforced in Strict mode).
 Procedural framing, host scoping, and lab ergonomics (editorial rules of this project):
 
 - Conceptual and production framing: never split a conceptual or production note into a standalone imperative command. Keep the colon and explicit framing ("Document the production control: route client web traffic through the proxy.", never ". Route client web traffic ...").
+- Trailing conditions: leave "only if" and a purpose after the command ("Delete the snapshot only if the restore test passes.").
 - Pipeline order and safety-flag rationales: never invert command or pipeline order to front-load a constraint. Write "Do not read unfiltered logs. Run `journalctl --since` and filter with `grep`" (not "Filter with `grep`, then run `journalctl`"). For a non-blocking safety flag ahead of a command, give a 4-8 word rationale ("Pass `-n` so `tcpdump` does not stall on DNS lookups."). If the same flag repeats in a section, give its rationale once on first use.
 - Interactive tools and distinct inspection flags: give explicit open and exit steps for interactive tools (`gdb`, `psql`, `sqlite3`). Start the tool, run subcommands at its prompt, and exit cleanly. Never conflate distinct inspection flags that read different structures (`readelf -l` for program headers vs `readelf -d` for the dynamic section).
 - Concurrent capture terminals: for a concurrent capture (`tshark` or `tcpdump`) paired with traffic generation, state explicitly which commands run in a second terminal. State explicitly how to stop the capture in the first terminal.
@@ -179,7 +180,7 @@ AI text drifts in known directions (Wikipedia "Signs of AI writing"). The rules 
 - Rule of three: no decorative triplets.
 - Vague attribution: no "studies show". Name the source, or drop the claim.
 - False ranges: no "ranging from X to Y" without real limits.
-- Restating summaries: no "in conclusion" paragraphs.
+- Restating summaries: no "in conclusion" paragraphs. A long text for learners can end with a short summary of the key points.
 - Editorializing asides: no "it is important to note".
 - Collaborative leftovers: no "I hope this helps", no "Let me know".
 - Formatting habits: no bold as decoration, no bold lead-ins, no emoji as structure, no heading for two sentences.

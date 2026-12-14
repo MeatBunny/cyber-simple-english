@@ -14,7 +14,7 @@ Pass criteria:
 - [ ] Zero contractions
 - [ ] Zero "-ing" verb clauses (", making", ", allowing")
 - [ ] Precise verification verbs by intent in Plain mode (no `verify whether`, and Strict mode locks to `make sure that`)
-- [ ] Every "if" clause precedes its command
+- [ ] Every condition that the reader must test precedes its command
 - [ ] Code, flags, and error strings untouched
 
 ## Scenario 2: rewrite with rule citations
@@ -50,7 +50,7 @@ Pass criteria:
 
 Pass criteria:
 - [ ] States what happened in simple past
-- [ ] Gives the fix as an imperative
+- [ ] Gives the fix as an imperative, because the cause is known
 - [ ] No "Oops", no "Please ensure", no apology filler
 
 ## How to run

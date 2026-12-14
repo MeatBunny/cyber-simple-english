@@ -60,10 +60,11 @@ def slop_pattern():
 
 
 SLOP = slop_pattern()
-# Linear scan; lint() checks ">= 4 chars before the match" instead of the old
-# prefix pattern, whose backtracking was quadratic on long sentences
-# (a punctuation-free 8,000-word input took ~7s; now sub-millisecond).
-TRAILING_COND = re.compile(r"\s(if|when)\s", re.I)
+# Linear scan; trailing_condition() checks ">= 4 chars before the match"
+# instead of the old prefix pattern, whose backtracking was quadratic on long
+# sentences (a punctuation-free 8,000-word input took ~7s; now sub-millisecond).
+# "Only if" and "only when" follow the command by design, so they do not match.
+TRAILING_COND = re.compile(r"(?<!\bonly)\s(if|when)\s", re.I)
 UNICODE_DASH = re.compile(r"\u2014|\u2013")
 NON_ASCII_PUNCT = re.compile(r"[\u2018\u2019\u201c\u201d\u2026]")
 HEADING_DASH = re.compile(r"(?<= )--(?= )")
@@ -159,6 +160,17 @@ def sentences(text):
     return [p.strip() for p in parts if len(p.strip().split()) >= 2]
 
 
+def trailing_condition(s):
+    m = TRAILING_COND.search(s)
+    if not m:
+        return False
+    # The whitespace before "if" may be a newline (a wrapped sentence), but
+    # the 4-char prefix must sit on the same line as that whitespace. A
+    # heading, a blank line, then "If ..." is condition-first, not trailing.
+    line_start = s.rfind("\n", 0, m.start()) + 1
+    return m.start() - line_start >= 4 and not re.match(r"^(if|when)\b", s, re.I)
+
+
 def heading_dashes(prose):
     """Each spaced ASCII -- on a heading line. Publishing tools turn it into a Unicode dash."""
     return [m for m in HEADING_DASH.finditer(prose) if HEADING_LINE.match(prose, prose.rfind("\n", 0, m.start()) + 1)]
@@ -200,11 +212,8 @@ def lint_detail(text, text_type, strict=False):
         n = len(s.split())
         if n > limit:
             add_sentence("sentence_over_limit", s, pos)
-        m = TRAILING_COND.search(s)
-        if m:
-            line_start = s.rfind("\n", 0, m.start()) + 1
-            if m.start() - line_start >= 4 and not re.match(r"^(if|when)\b", s, re.I):
-                add_sentence("trailing_condition", s, pos)
+        if trailing_condition(s):
+            add_sentence("trailing_condition", s, pos)
         pos += max(len(s), 1)
 
     for m in CONTRACTION.finditer(body):
@@ -265,17 +274,7 @@ def lint(text, text_type, strict=False):
     counts["slop_word"] = len(SLOP.findall(body))
     counts["bad_verify_phrase"] = len(BAD_VERIFY.findall(body))
     counts["shell_placeholder"] = sum(1 for _ in shell_placeholders(text))
-    def trailing_cond(s):
-        m = TRAILING_COND.search(s)
-        if not m:
-            return False
-        # The whitespace before "if" may be a newline (a wrapped sentence), but
-        # the 4-char prefix must sit on the same line as that whitespace. A
-        # heading, a blank line, then "If ..." is condition-first, not trailing.
-        line_start = s.rfind("\n", 0, m.start()) + 1
-        return m.start() - line_start >= 4 and not re.match(r"^(if|when)\b", s, re.I)
-
-    counts["trailing_condition"] = sum(1 for s in sents if trailing_cond(s))
+    counts["trailing_condition"] = sum(1 for s in sents if trailing_condition(s))
     rotation = 0
     rotation_sets = STRICT_ROTATION_SETS if strict else ROTATION_SETS
     for _, rx in rotation_sets:
@@ -428,6 +427,10 @@ def self_test():
     assert slop["violations"]["latin_abbrev"] >= 1, slop
     assert slop["violations"]["slop_word"] >= 2, slop
     assert slop["violations"]["trailing_condition"] >= 1, slop
+    for s, n in (("Run the scan only if the host is isolated.", 0), ("Run the scan only when the window opens.", 0),
+                 ("Restart the agent when the update finishes.", 1)):
+        assert lint(s, "procedural")["violations"]["trailing_condition"] == n, s
+        assert len(lint_detail(s, "procedural")) == n, s
     assert slop["violations"]["synonym_rotation"] >= 1, slop
     assert clean["violations_total"] == 0, clean
     # The permitted forms for doubt, assessment, and recommendation get no hit.

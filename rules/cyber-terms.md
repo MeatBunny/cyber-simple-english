@@ -27,7 +27,7 @@ Three rules apply to every table:
 
 Three readers exist. The default reader is the practitioner.
 
-The practitioner works in security and knows the terms, the abbreviations, and the metaphor terms (honeypot, red team) of the field. For the practitioner, add no new definition and no new expansion. If the source already expands a core domain term at first mention, keep that expansion.
+The practitioner works in security and knows the terms, the abbreviations, and the metaphor terms (honeypot, red team) of the field. For the practitioner, add no new definition and no new expansion. If other security specialties also read the document, expand an abbreviation that only one specialty uses. If the source already expands a core domain term at first mention, keep that expansion.
 
 The two other readers get different text:
 

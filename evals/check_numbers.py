@@ -48,7 +48,7 @@ def sync():
     if table[table.index("## Terms to constrain"):].rstrip("\n") not in skill:
         problems.append("SKILL.md copy of the constrain and replace tables differs from cyber-terms.md. Make the copy again.")
     for phrase in ("Answer in prose", "No em-dashes", "No contractions", "first sentence gives the answer",
-                   "Condition before command", "make sure that", "Never touch"):
+                   "Condition before command", "make sure that", "Never touch", "what you did not check"):
         for name, text in (("SKILL.md", skill), ("prompts/system-prompt.md", prompt)):
             if phrase.lower() not in text.lower():
                 problems.append(f"{name} lacks the rule phrase {phrase!r}")

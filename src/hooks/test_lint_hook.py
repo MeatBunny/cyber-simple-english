@@ -116,15 +116,25 @@ def test_stop_is_silent_on_a_good_reply():
     code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": "The build failed because the disk was full. Free 2 GB and run it again."})
     assert code == 0 and out.strip() == "", (code, out)
 
-def test_post_tool_use_flags_unicode_dash_in_heading_and_allows_ascii_double_hyphen():
+def test_post_tool_use_flags_a_dash_in_a_heading_and_allows_a_colon():
     with tempfile.TemporaryDirectory() as d:
         good = pathlib.Path(d, "good.md")
-        good.write_text("## Phase 1 -- Setup\n\nRun the scan for 5-10 seconds.\n", encoding="utf-8")
+        good.write_text("## Phase 1: Setup\n\nRun the scan for 5-10 seconds.\n", encoding="utf-8")
         assert run(post(str(good)))[0] == 0
-        bad = pathlib.Path(d, "bad.md")
-        bad.write_text("## Phase 1 \u2014 Setup\n\nRun the scan.\n", encoding="utf-8")
-        code, out, err = run(post(str(bad)))
-    assert code == 2 and "line 1, em_dash:" in err, (code, err)
+        for heading in ("## Phase 1 \u2014 Setup", "## Phase 1 -- Setup"):
+            bad = pathlib.Path(d, "bad.md")
+            bad.write_text(heading + "\n\nRun the scan.\n", encoding="utf-8")
+            code, out, err = run(post(str(bad)))
+            assert code == 2 and "line 1, em_dash:" in err, (heading, code, err)
+
+def test_stop_allows_a_list():
+    reply = "Do these steps:\n\n1. Stop the agent.\n2. Start it again."
+    code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": reply})
+    assert code == 0 and out.strip() == "", (code, out)
+
+def test_stop_names_a_curly_quote():
+    code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": "The service did not start. It\u2019s down."})
+    assert code == 0 and "curly quote" in json.loads(out)["systemMessage"], (code, out)
 
 def test_post_tool_use_allows_plain_verification_verbs_and_enforces_strict_env():
     with tempfile.TemporaryDirectory() as d:

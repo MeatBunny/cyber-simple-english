@@ -3,8 +3,9 @@
 
 Counts mechanical violations that a regex can catch: sentence length,
 contractions, banned modals, perfect tenses, "-ing" clauses, semicolons,
-Unicode em/en-dashes (including in headings and numeric ranges) and spaced
-prose dashes, Latin abbreviations, slop words, trailing conditions,
+Unicode em/en-dashes (including in headings and numeric ranges), spaced
+prose dashes and a spaced ASCII -- in a heading, curly quotes and the
+ellipsis character, Latin abbreviations, slop words, trailing conditions,
 "verify whether", angle-bracket placeholders in fenced shell code blocks,
 and synonym rotation.
 
@@ -62,6 +63,9 @@ SLOP = slop_pattern()
 # (a punctuation-free 8,000-word input took ~7s; now sub-millisecond).
 TRAILING_COND = re.compile(r"\s(if|when)\s", re.I)
 UNICODE_DASH = re.compile(r"\u2014|\u2013")
+NON_ASCII_PUNCT = re.compile(r"[\u2018\u2019\u201c\u201d\u2026]")
+HEADING_DASH = re.compile(r"(?<= )--(?= )")
+HEADING_LINE = re.compile(r"#+[ \t]")
 ASCII_PROSE_DASH = re.compile(r"(?<= )--(?= )|(?<=[^\s\d]{2}) - (?=[^\s\d]{2})")
 DASH = re.compile(r"\u2014|\u2013|(?<= )--(?= )|(?<=[^\s\d]{2}) - (?=[^\s\d]{2})")
 BAD_VERIFY = re.compile(r"\bverif(?:y|ies|ied|ying)\s+whether\b", re.I)
@@ -153,6 +157,11 @@ def sentences(text):
     return [p.strip() for p in parts if len(p.strip().split()) >= 2]
 
 
+def heading_dashes(prose):
+    """Each spaced ASCII -- on a heading line. Publishing tools turn it into a Unicode dash."""
+    return [m for m in HEADING_DASH.finditer(prose) if HEADING_LINE.match(prose, prose.rfind("\n", 0, m.start()) + 1)]
+
+
 def lint_detail(text, text_type, strict=False):
     """Every hit lint() counts, with its matched text and line number.
 
@@ -208,8 +217,12 @@ def lint_detail(text, text_type, strict=False):
         add("semicolon", m)
     for m in UNICODE_DASH.finditer(prose_with_headings):
         add("em_dash", m, source=prose_with_headings)
+    for m in heading_dashes(prose_with_headings):
+        add("em_dash", m, source=prose_with_headings)
     for m in ASCII_PROSE_DASH.finditer(body):
         add("em_dash", m)
+    for m in NON_ASCII_PUNCT.finditer(prose_with_headings):
+        add("non_ascii_punct", m, source=prose_with_headings)
     for m in LATIN.finditer(body):
         add("latin_abbrev", m)
     for m in SLOP.finditer(body):
@@ -243,7 +256,9 @@ def lint(text, text_type, strict=False):
     counts["perfect_tense"] = len([m for m in PERFECT.finditer(body)])
     counts["ing_clause"] = len(ING_CLAUSE.findall(body))
     counts["semicolon"] = body.count(";")
-    counts["em_dash"] = len(UNICODE_DASH.findall(prose_with_headings)) + len(ASCII_PROSE_DASH.findall(body))
+    counts["em_dash"] = (len(UNICODE_DASH.findall(prose_with_headings)) + len(heading_dashes(prose_with_headings))
+                         + len(ASCII_PROSE_DASH.findall(body)))
+    counts["non_ascii_punct"] = len(NON_ASCII_PUNCT.findall(prose_with_headings))
     counts["latin_abbrev"] = len(LATIN.findall(body))
     counts["slop_word"] = len(SLOP.findall(body))
     counts["bad_verify_phrase"] = len(BAD_VERIFY.findall(body))
@@ -315,9 +330,9 @@ LABEL_LIST_FIXTURE = """\
 - Privacy controls and consent management
 """
 
-# Unicode em/en-dashes everywhere (including headings and numeric ranges) and
-# spaced ASCII prose dashes must flag; ASCII -- in headings, ASCII ranges,
-# CLI flags, math, and list markers must pass.
+# Unicode em/en-dashes everywhere (including headings and numeric ranges),
+# spaced ASCII prose dashes, and a spaced ASCII -- in a heading must flag. A
+# colon in a heading, ASCII ranges, CLI flags, math, and list markers must pass.
 DASH_FIXTURE = """## Phase 1 -- Setup
 ## Phase 2 \u2014 Recon
 ## Phase 3 \u2013 Containment
@@ -332,6 +347,7 @@ Write x - y = z on the board.
 Use the `--config iocscan.yaml` flag.
 Remove the panel:
    -   Loosen the four bolts.
+## Phase 4: Eradication
 """
 
 SHELL_PLACEHOLDER_FIXTURE = """Run the command:
@@ -367,6 +383,7 @@ def reader_check(text):
 
     `sentences` counts list items and table rows as sentences, but it is a report, not a
     limit: the reply register sets no sentence cap, so it is not part of `visible_total`.
+    `bullets` is a report too: a reply can use a list for steps or parallel items.
     """
     prose = strip_code_spans(text)
     prose_no_md = re.sub(r"^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)", "", prose, flags=re.M)
@@ -379,9 +396,10 @@ def reader_check(text):
         "headers": len(HEADER.findall(prose)),
         "bullets": len(BULLET.findall(prose)),
         "contraction": len(CONTRACTION.findall(prose)),
+        "non_ascii_punct": len(NON_ASCII_PUNCT.findall(prose)),
     }
     words = max(1, len(prose_no_md.split()))
-    visible = counts["em_dash"] + counts["bold_spans"] + counts["headers"] + counts["bullets"]
+    visible = counts["em_dash"] + counts["bold_spans"] + counts["headers"] + counts["non_ascii_punct"]
     return {"type": "reply", "words": words, "counts": counts, "visible_total": visible}
 
 
@@ -410,9 +428,15 @@ def self_test():
     assert slop["violations"]["synonym_rotation"] >= 1, slop
     assert clean["violations_total"] == 0, clean
     assert lint("We delve into the landscape.", "descriptive")["violations"]["slop_word"] == 2
-    assert dashes["violations"]["em_dash"] == 6, dashes
+    assert dashes["violations"]["em_dash"] == 7, dashes
     dash_detail = lint_detail(DASH_FIXTURE, "procedural")
-    assert [h["line"] for h in dash_detail if h["category"] == "em_dash"] == [2, 3, 4, 5, 6, 10], dash_detail
+    assert [h["line"] for h in dash_detail if h["category"] == "em_dash"] == [1, 2, 3, 4, 5, 6, 10], dash_detail
+    # Curly quotes and the ellipsis character flag in prose, not in code spans or fences.
+    quotes = "Run the scan.\nThe log says \u201cdone\u201d\u2026\nUse `it\u2019s`.\n\n```\n\u2018x\u2019\n```\n"
+    assert lint(quotes, "procedural")["violations"]["non_ascii_punct"] == 3
+    assert [h["line"] for h in lint_detail(quotes, "procedural") if h["category"] == "non_ascii_punct"] == [2, 2, 2]
+    rq = reader_check(quotes)
+    assert rq["counts"]["non_ascii_punct"] == 3 and rq["visible_total"] == 3, rq
     # Plain mode allows natural verification verb variety; Strict mode enforces check-verify rotation.
     plain_verbs = "Confirm that the service starts. Check the log for errors. Verify the listening port."
     assert lint(plain_verbs, "procedural")["violations"]["synonym_rotation"] == 0
@@ -459,6 +483,9 @@ def self_test():
     r = reader_check(REPLY_FIXTURE)["counts"]
     assert (r["sentences"], r["em_dash"], r["bold_spans"], r["headers"], r["bullets"]) == (5, 1, 1, 1, 2), r
     assert reader_check("Yes. It is bad because lag grows. Scale now.")["visible_total"] == 0
+    # List items are a report, not a problem: a reply can use a list.
+    rl = reader_check("Do these steps:\n\n1. Stop the agent.\n2. Start it again.\n")
+    assert rl["counts"]["bullets"] == 2 and rl["visible_total"] == 0, rl
     tricky = "He said \"stop now.\" Then (it broke.) All done.\n\n```\n# not a header\n**not bold**\n- not a bullet\n```\n"
     t = reader_check(tricky)["counts"]
     assert (t["sentences"], t["headers"], t["bold_spans"], t["bullets"]) == (3, 0, 0, 0), t

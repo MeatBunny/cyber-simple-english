@@ -15,8 +15,8 @@ leading `~` is expanded, and the value `*` stops the file check. Set
 CYBER_SIMPLE_ENGLISH_STRICT=1 to enable Strict STE synonym-rotation checks
 (check/verify/confirm/validate/ensure). The Stop check has no off switch.
 
-Stop: read `last_assistant_message`, check the reply register (no headers,
-bullets, bold, or Unicode/prose dashes), and return a systemMessage only when the reply
+Stop: read `last_assistant_message`, check the reply register (no headers, bold,
+Unicode or prose dashes, curly quotes, or ellipsis character), and return a systemMessage only when the reply
 breaks it. Always exit 0, so the session never loops.
 """
 import fnmatch
@@ -126,7 +126,8 @@ def stop(event):
     lint = load_linter()
     if lint is not None:
         c = lint.reader_check(reply)["counts"]
-        for key, label in (("em_dash", "Unicode or prose dash"), ("bold_spans", "bold span"), ("headers", "header"), ("bullets", "list item")):
+        for key, label in (("em_dash", "Unicode or prose dash"), ("non_ascii_punct", "curly quote or ellipsis character"),
+                           ("bold_spans", "bold span"), ("headers", "header")):
             if c[key]:
                 problems.append(f"{c[key]} {label}(s)")
         slop = lint.lint(reply, "descriptive")["violations"].get("slop_word", 0)
@@ -137,7 +138,8 @@ def stop(event):
     if CLOSERS.search(reply):
         problems.append("a filler closer")
     if problems:
-        print(json.dumps({"systemMessage": "cyber-simple-english reply check: " + "; ".join(problems) + ". Answer in prose."}))
+        print(json.dumps({"systemMessage": "cyber-simple-english reply check: " + ", ".join(problems)
+                          + ". Replies use prose or a list, ASCII punctuation, and no headers, bold, tables, or filler."}))
     return 0
 
 

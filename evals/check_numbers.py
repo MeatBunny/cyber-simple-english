@@ -7,7 +7,7 @@ Run it before you push. CI runs it on every push and pull request.
 
 Checks:
 - The rule block: prompts/system-prompt.md, rules/AGENTS.md, and output-styles/cyber-simple-english.md
-  carry the same text, and SKILL.md carries the same reply rules.
+  carry the same text, rules/AGENTS.md adds one last line, and SKILL.md carries the same reply rules.
 - rules/cyber-terms.md is a copy of the term table in the skill, after its frontmatter.
   The frontmatter `trigger: model_decision` makes Antigravity load the rule only for a task
   that matches its description. Without a valid trigger, Antigravity drops the rule.

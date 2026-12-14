@@ -19,8 +19,8 @@ CYBER_SIMPLE_ENGLISH_STRICT=1 to enable the Strict STE checks: synonym rotation
 (check/verify/confirm/validate/ensure) and the perfect tenses. The Stop check has no off switch.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold,
-Unicode or prose dashes, curly quotes, or ellipsis character), and return a systemMessage only when the reply
-breaks it. Always exit 0, so the session never loops.
+Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
+filler), and return a systemMessage only when the reply breaks it. Always exit 0, so the session never loops.
 """
 import fnmatch
 import json

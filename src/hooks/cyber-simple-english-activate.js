@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// SessionStart hook of the Claude Code and Codex plugins.
+// SessionStart hook of the Claude Code and Codex plugins. In Claude Code, it
+// also sends the term table when the skill loads (see "--cyber" below).
 //
 // Codex: `additionalContextLimit: 0` in .codex-plugin/hooks.json means no limit;
 // the default cuts a hook output at about 2,500 tokens. Codex skips a hook that

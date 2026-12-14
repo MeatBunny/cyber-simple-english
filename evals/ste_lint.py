@@ -22,10 +22,13 @@ code, lines of fenced code, numbers (with versions, IP addresses and ports),
 URLs, quoted strings, and command flags in prose. It compares sets, so it
 does not see a change in how often an item occurs. It exits 1 on a difference.
 
+--type reply runs the reply check. --gate exits 1 when the count is not zero.
+
 Usage:
   python3 ste_lint.py --type procedural file.md
   python3 ste_lint.py --type descriptive --strict file.md
   cat text.md | python3 ste_lint.py --type descriptive -
+  python3 ste_lint.py --type reply --gate reply.md
   python3 ste_lint.py --compare before.md after.md
   python3 ste_lint.py --self-test
 """
@@ -612,7 +615,7 @@ def main():
         text_type = args[i + 1]
         del args[i:i + 2]
     if text_type != "reply" and text_type not in LIMITS:
-        sys.exit("unknown --type %r (expected procedural or descriptive)\n%s" % (text_type, USAGE))
+        sys.exit("unknown --type %r (expected procedural, descriptive, or reply)\n%s" % (text_type, USAGE))
     if len(args) != 1:
         sys.exit(USAGE)
     src = args[0]

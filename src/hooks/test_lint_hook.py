@@ -159,6 +159,28 @@ def test_post_tool_use_flags_verify_whether_and_shell_placeholders():
     assert "line 4, shell_placeholder: <user>" in err, err
     assert "line 4, shell_placeholder: <host>" in err, err
 
+def edit(path, old, new):
+    return {"hook_event_name": "PostToolUse", "tool_name": "Edit",
+            "tool_input": {"file_path": path, "old_string": old, "new_string": new}}
+
+def test_post_tool_use_flags_an_edit_that_loses_a_command():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "steps.md")
+        path.write_text("Restart the service.\n", encoding="utf-8")
+        code, out, err = run(edit(str(path), "Run `systemctl restart sshd` to restart the service.\n", "Restart the service.\n"))
+        assert code == 2 and "removed: systemctl restart sshd" in err, (code, err)
+        assert "If the edit was not meant to remove these items, restore them." in err, err
+        assert run(edit(str(path), "Run `ls`.\n", "Restart the service.\n"),
+                   env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"})[0] == 0
+
+def test_post_tool_use_is_silent_on_a_clean_edit():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "steps.md")
+        path.write_text("Run `systemctl restart sshd` on port 22. Then read the log.\n", encoding="utf-8")
+        code, out, err = run(edit(str(path), "You can run `systemctl restart sshd` on port 22.\n",
+                                  "Run `systemctl restart sshd` on port 22. Then read the log.\n"))
+    assert code == 0 and err == "", (code, err)
+
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)
     assert r.returncode == 0

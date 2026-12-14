@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Advisory writing checks for Claude Code hooks. Never blocks.
 
-PostToolUse (Write|Edit on a .md file): lint the file with evals/ste_lint.py
+PostToolUse (Write|Edit|MultiEdit on a .md file): lint the file with evals/ste_lint.py
 and, when it has violations, print the offending text and line number for
 each hit (capped at MAX_HOOK_HITS) to stderr and exit 2 so the model sees
 it. The same check names each cybersecurity term that
-skills/cyber-simple-english/references/cyber-terms.md says to replace. Exit 2 on PostToolUse is advisory: the tool already ran. Agent-internal
+skills/cyber-simple-english/references/cyber-terms.md says to replace. For Edit
+and MultiEdit, it also names each protected item (code, number, URL, quoted
+string, flag) that old_string has and new_string lacks. Write carries no old
+text, so it gets no comparison. Exit 2 on PostToolUse is advisory: the tool already ran. Agent-internal
 Markdown, such as memory files under the Claude configuration directory, is
 skipped. The writing rules do not govern it, and a summary of its
 violations only spends tokens. Each path with a `.claude` directory component is
@@ -105,8 +108,9 @@ def post_tool_use(event):
     strict = strict_mode()
     report = lint.lint(text, "descriptive", strict=strict)
     cyber = cyber_lines(text)
+    lost = lost_lines(lint, event.get("tool_input") or {}, target.name)
     if not report["violations_total"] and not cyber:
-        return 0
+        return advise(lost)
     detail = lint.lint_detail(text, "descriptive", strict=strict)
     lines = [f"cyber-simple-english: {target.name} has {report['violations_total']} STE violations"
              f" and {len(cyber)} cyber term(s) to replace."]
@@ -116,6 +120,30 @@ def post_tool_use(event):
         lines.append(f"  and {len(detail) - MAX_HOOK_HITS} more hit(s).")
     lines += cyber[:MAX_HOOK_HITS]
     lines.append("Fix these hits in the file you just wrote, then continue.")
+    return advise(lines + lost)
+
+
+def lost_lines(lint, tool_input, name):
+    """The protected items that an Edit or MultiEdit removed. Write carries no old text."""
+    old, new = set(), set()
+    for edit in tool_input.get("edits") or [tool_input]:
+        old |= lint.protected_items(edit.get("old_string") or "")
+        new |= lint.protected_items(edit.get("new_string") or "")
+    lost = sorted(old - new)
+    if not lost:
+        return []
+    lines = [f"cyber-simple-english: the edit removed {len(lost)} protected item(s) from {name}."
+             " Protected items are code, numbers, URLs, quoted text, and flags."]
+    lines += [f"  removed: {item}" for item in lost[:MAX_HOOK_HITS]]
+    if len(lost) > MAX_HOOK_HITS:
+        lines.append(f"  and {len(lost) - MAX_HOOK_HITS} more item(s).")
+    lines.append("If the edit was not meant to remove these items, restore them.")
+    return lines
+
+
+def advise(lines):
+    if not lines:
+        return 0
     sys.stderr.write("\n".join(lines) + "\n")
     return 2
 

@@ -114,7 +114,7 @@ Ask the agent for technical writing, or say "rewrite this with cyber-simple-engl
 
 ## Lint a file without an agent
 
-`evals/ste_lint.py` counts the violations of the writing rules. Pass `--strict` to also count the Strict STE checks: verification-verb rotation and the perfect tenses. `tools/ste-dictionary/ste_dict_lint.py` counts the security terms to replace. The start of each file gives the usage and the limits.
+`evals/ste_lint.py` counts the violations of the writing rules. Pass `--strict` to also count the Strict STE checks: verification-verb rotation and the perfect tenses. `ste_lint.py --compare BEFORE AFTER` lists the code, numbers, URLs, quoted strings, and command flags that a rewrite lost or added. `tools/ste-dictionary/ste_dict_lint.py` counts the security terms to replace. The start of each file gives the usage and the limits.
 
 `ste_dict_lint.py` can also count the words that the STE dictionary does not approve. The repository cannot include the dictionary, so you must build the word lists from your own copy of the standard. ASD supplies the Issue 9 PDF at no cost on [request](https://www.asd-ste100.org/request.html). The commands below need `pdftotext`. The file names in the commands are fixed.
 

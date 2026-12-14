@@ -17,10 +17,16 @@ sentence bounds in unusual markdown. Numbers from this tool are comparable
 between two texts run through the same version; they are not a compliance
 verdict. No tool can guarantee STE compliance.
 
+--compare lists the protected items that a rewrite lost or added: inline
+code, lines of fenced code, numbers (with versions, IP addresses and ports),
+URLs, quoted strings, and command flags in prose. It compares sets, so it
+does not see a change in how often an item occurs. It exits 1 on a difference.
+
 Usage:
   python3 ste_lint.py --type procedural file.md
   python3 ste_lint.py --type descriptive --strict file.md
   cat text.md | python3 ste_lint.py --type descriptive -
+  python3 ste_lint.py --compare before.md after.md
   python3 ste_lint.py --self-test
 """
 import json
@@ -519,10 +525,67 @@ def self_test():
     assert all(h["line"] >= 1 and h["text"] for h in detail), detail
     detail_counts = Counter(h["category"] for h in detail)
     assert detail_counts == {k: v for k, v in slop["violations"].items() if v}, (detail_counts, slop["violations"])
+    # Protected items: list markers, apostrophes, and hyphenated words are not items.
+    p = protected_items("1. Do not use `rm -rf` or -n.\n2. It's the user's 'admin' role in a well-known tool.\n")
+    assert p == {"rm -rf", "-n", "admin"}, p
+    before = ("Restart `sshd` on 10.0.0.5:22 with --force. Read https://example.com/docs.\n"
+              "The error is \"Permission denied\". Install v1.2.3.\n\n```bash\nssh -p 2222 admin@host\n```\n")
+    p = protected_items(before)
+    assert p == {"sshd", "10.0.0.5:22", "--force", "https://example.com/docs", "Permission denied", "1.2.3",
+                 "ssh -p 2222 admin@host"}, p
+    # Order, indentation, and curly quotes do not count as a change.
+    same = ("Read https://example.com/docs. Then install v1.2.3.\n\n```bash\n  ssh -p 2222 admin@host\n```\n\n"
+            "Use --force to restart `sshd` on 10.0.0.5:22. The error is \u201cPermission denied\u201d.\n")
+    assert compare_protected(before, same) == {"lost": [], "added": []}
+    changed = before.replace("v1.2.3", "v1.2").replace(" with --force", "")
+    assert compare_protected(before, changed) == {"lost": ["--force", "1.2.3"], "added": ["1.2"]}
     print("self-test OK:", slop["violations_total"], "violations in slop fixture, 0 in clean")
 
 
-USAGE = "usage: ste_lint.py [--type procedural|descriptive|reply] [--strict] [--gate] (FILE|-) | --self-test"
+PROTECTED_SPAN = re.compile(r"(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)")
+PROTECTED_QUOTE = re.compile(r"\"([^\"\n]+)\"|\u201c([^\u201d\n]+)\u201d|(?<!\w)'([^'\n]+)'(?!\w)")
+PROTECTED_URL = re.compile(r"https?://[^\s<>()\[\]\"'`]+")
+PROTECTED_FLAG = re.compile(r"(?<![\w-])--?[A-Za-z][\w-]*")
+PROTECTED_NUMBER = re.compile(r"\d+(?:[.:/]\d+)*")
+ORDERED_MARKER = re.compile(r"^[ \t]*\d+[.)][ \t]", re.M)
+
+
+def protected_items(text):
+    """The set of code, numbers, URLs, quoted strings, and flags that a rewrite must keep."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    prose, _ = _parse_fences(text)
+    # _parse_fences blanks each fence marker and code line to " ".
+    items = [l for l, p in zip(lines, prose.split("\n"))
+             if p == " " and l != p and not (FENCE_BACKTICK.match(l) or FENCE_TILDE.match(l))]
+    items += [m.group(2) for m in PROTECTED_SPAN.finditer(prose)]
+    prose = PROTECTED_SPAN.sub(" ", prose)
+    items += [next(g for g in m.groups() if g) for m in PROTECTED_QUOTE.finditer(prose)]
+    items += [m.group(0).rstrip(".,;:!?") for m in PROTECTED_URL.finditer(prose)]
+    prose = ORDERED_MARKER.sub(" ", PROTECTED_URL.sub(" ", prose))
+    items += PROTECTED_FLAG.findall(prose) + PROTECTED_NUMBER.findall(prose)
+    return {" ".join(i.split()) for i in items} - {""}
+
+
+def compare_protected(before, after):
+    """Protected items that BEFORE has and AFTER lacks (lost), and the reverse (added)."""
+    b, a = protected_items(before), protected_items(after)
+    return {"lost": sorted(b - a), "added": sorted(a - b)}
+
+
+def compare_files(before, after):
+    try:
+        texts = [pathlib.Path(p).read_text(encoding="utf-8") for p in (before, after)]
+    except OSError as err:
+        sys.exit(str(err))
+    result = compare_protected(*texts)
+    for key in ("lost", "added"):
+        for item in result[key]:
+            print(f"{key}: {item}")
+    return 1 if result["lost"] or result["added"] else 0
+
+
+USAGE = ("usage: ste_lint.py [--type procedural|descriptive|reply] [--strict] [--gate] (FILE|-)"
+         " | --compare BEFORE AFTER | --self-test")
 
 
 def main():
@@ -530,6 +593,11 @@ def main():
     if "--self-test" in args:
         self_test()
         return 0
+    if "--compare" in args:
+        args.remove("--compare")
+        if len(args) != 2:
+            sys.exit(USAGE)
+        return compare_files(*args)
     gate = "--gate" in args
     if gate:
         args.remove("--gate")

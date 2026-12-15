@@ -1,0 +1,32 @@
+name: agents
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  agent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        agent: [claude, opencode, codex, gemini, copilot, goose, agy]
+    steps:
+      # No token in .git/config: the agent can read the copied tree.
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # The packages of the golden VM image (tests/agents/vm.sh) that the runner image can lack.
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap nftables bzip2
+      - run: sudo cp -a . /opt/cse
+      # run.sh starts the agent with an empty environment, so no runner token reaches it.
+      - run: sudo env "PATH=$PATH" /opt/cse/tests/agents/run.sh ${{ matrix.agent }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-tests-${{ matrix.agent }}
+          path: /var/tmp/cse-results/

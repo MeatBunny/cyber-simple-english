@@ -1,0 +1,130 @@
+# Install and verify an integration
+
+[Start here](../README.md) | [Writing examples](writing.md) | [Troubleshooting](troubleshooting.md)
+
+Install your agent first. Choose one path below. A skill supplies instructions on request. A hook runs automatically on an event such as a session start or a file edit.
+
+| Agent | Skill | Automatic rules | Security terms | Markdown check | Reply check |
+|---|---|---|---|---|---|
+| [Claude Code](#claude-code) | Included | Session start | On skill load | Yes | Yes |
+| [OpenAI Codex](#openai-codex) | Included | Trusted hook | File path in context | No | No |
+| [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
+| [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
+| [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
+| [OpenCode](#opencode) | Optional | Instructions | Skill reference | Optional on current runtime | No |
+| [Google Antigravity](#google-antigravity) | Included | Always on | Conditional rule | No | No |
+
+The table describes the integrations in this repository. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
+
+## Claude Code
+
+Install Node.js and Python 3 for the hooks. Run these commands in a terminal.
+
+```
+claude plugin marketplace add MeatBunny/cyber-simple-english
+claude plugin install cyber-simple-english@cyber-simple-english
+```
+
+The plugin includes these components.
+
+- The skill
+- A hook that loads the rules in each session
+- A hook that adds the term table to the skill
+- A check of each Markdown file that the agent writes or edits
+- A check of each reply
+- An output style
+
+The checks are advisory and block nothing.
+
+The output style is optional. Select it in `/config` under **Output style**, or add this line to `~/.claude/settings.json`. The short name does not resolve.
+
+```json
+{"outputStyle": "cyber-simple-english:cyber-simple-english"}
+```
+
+To exclude files from the file check, set `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` to a list of glob patterns for absolute paths. Separate the patterns with `:` (on Windows, with `;`). To stop the file check, set the variable to `*`. To enable the Strict STE checks in the file hook, set `CYBER_SIMPLE_ENGLISH_STRICT=1`. They count synonym rotation (`check`/`verify`/`confirm`/`validate`/`ensure`) and the perfect tenses.
+
+To verify the file check, ask the agent to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file. Look for a report after the write.
+
+## OpenAI Codex
+
+Install Node.js for the hook. Run these commands in a terminal.
+
+```
+codex plugin marketplace add MeatBunny/cyber-simple-english
+codex plugin add cyber-simple-english@cyber-simple-english
+```
+
+The plugin installs the skill and a hook that loads the rules in each session.
+
+Codex does not run the hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review the command in `/hooks` and press **t** to trust it. If you do not trust the hook, `codex exec` skips it and shows no warning.
+
+Start a new session. Check the hook status in `/hooks` and run the rewrite below. This integration has no file or reply check.
+
+## Gemini CLI, GitHub Copilot CLI, Goose
+
+Install Node.js with `npx`. Run the installer.
+
+```
+npx skills add MeatBunny/cyber-simple-english
+```
+
+This command uses the [skills CLI](https://github.com/vercel-labs/skills). It installs the skill only, with no hooks and no output style.
+
+Select each target agent in the installer. Check its skill list for `cyber-simple-english`, then request the rewrite below.
+
+## OpenCode
+
+Add this URL to the `instructions` array of `opencode.json`. OpenCode then loads the rules in each session.
+
+```json
+{
+  "instructions": [
+    "https://raw.githubusercontent.com/MeatBunny/cyber-simple-english/main/rules/AGENTS.md"
+  ]
+}
+```
+
+The URL does not install the skill. The skill holds the term table, the check mode, and the reference files. To install it, also run the `npx skills add` command above.
+
+For the optional file check, install Python 3 and clone the repository.
+
+```
+git clone https://github.com/MeatBunny/cyber-simple-english ~/.config/opencode/cyber-simple-english
+```
+
+Then add the absolute path of `src/hooks/opencode-plugin.mjs` in the clone to the `plugin` array of `opencode.json`.
+
+The plugin file has the two plugin formats of OpenCode in one default export. The `server` entry is for the current runtime and does the file check. The `setup` entry is for the v2 runtime (`@opencode-ai/plugin/v2`) and registers the skill from the clone. The v2 plugin API has no hook on a tool call, so the file check does not run there.
+
+Keep the `plugin` key. OpenCode 1.19.6 runs its sessions on the current runtime, which ignores the v2 key `plugins`. The v2 runtime reads `plugin` and `instructions` as they are.
+
+Restart OpenCode. Try the rewrite below. If you enabled the plugin on the current runtime, also run the [file test](troubleshooting.md#no-file-feedback).
+
+## Google Antigravity
+
+```
+agy plugin install https://github.com/MeatBunny/cyber-simple-english
+```
+
+The plugin installs the skill and two rules. The rule block is always on. The term table is a rule that the agent reads only for security text.
+
+Check the installed plugin for both rules. Try the rewrite below with a security term such as `blocklist`.
+
+## Manual install
+
+Each [release](https://github.com/MeatBunny/cyber-simple-english/releases) has the file `cyber-simple-english-skill-<version>.zip`. Unzip it into the skills directory of your agent, for example `~/.claude/skills/` or `~/.agents/skills/`. The file holds the skill only, with no hooks and no output style.
+
+Check that `cyber-simple-english/SKILL.md` and its `references/` directory sit directly under the skills directory. Restart the agent.
+
+## An agent with no skill support
+
+Paste the rule block of [prompts/system-prompt.md](../prompts/system-prompt.md) into the system prompt, `AGENTS.md`, or `.cursorrules`.
+
+## Test the rewrite
+
+Start a new session and paste this request.
+
+> Use cyber-simple-english to rewrite this step for an analyst. "You should simply read the log if the check fails."
+
+A suitable result is "If the check fails, read the log." The wording can vary. A good rewrite alone cannot prove that the hook ran. Check the agent's skill or hook status too. If the skill is missing, [check the installation](troubleshooting.md#missing-rules).

@@ -1,0 +1,48 @@
+# Troubleshooting
+
+[Installation and capabilities](agent-integrations.md) | [Standalone checks](linting.md)
+
+## Missing rules
+
+First check whether your installation includes a session hook. A ZIP or skills CLI install supplies the skill only. Ask for `cyber-simple-english` by name. If the agent cannot find it, check the skill directory for `SKILL.md` and `references/` at the same level.
+
+| Symptom | Check and recovery |
+|---|---|
+| Claude Code loads no rules | Check the plugin list and run `node --version` in the environment that starts the agent. Enable the plugin, then start a new session. |
+| Codex skips the hook | Open `/hooks` in an interactive session. Review the command before you grant trust. Check the status before you use `codex exec`. |
+| Gemini CLI, Copilot CLI, or Goose cannot find the skill | Run the [skills installer](agent-integrations.md#gemini-cli-github-copilot-cli-goose) for the missing target. Look for the skill in that agent's skill list. |
+| OpenCode loads only the general rules | Check the `instructions` entry. Install the skill separately for the security terms and reference files. |
+| Antigravity shows no term table on startup | The rule loads for security text. Check that both rules are present and request a security rewrite. |
+| Claude Code cannot find the output style | Use the [full style name](agent-integrations.md#claude-code) in the configuration. Check the selected style in `/config`. |
+
+After the change, repeat the [rewrite test](agent-integrations.md#test-the-rewrite). To isolate a missing or short rule block, run the activation script from the repository root.
+
+```sh
+node src/hooks/cyber-simple-english-activate.js --skill-pointer
+```
+
+Look for the activation line and the document and reply rules. The fallback has the same opening line. If the rules are missing, check that the plugin contains a readable `prompts/system-prompt.md`. If the script reports an oversized result, check the [payload limit](architecture.md#how-the-rules-load). Restore the complete plugin and repeat the test.
+
+## No file feedback
+
+Use Claude Code or the current OpenCode runtime with its file plugin. Ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+
+> You should simply read the log if the check fails.
+
+Inspect the write result for three findings. A shell command that writes the file bypasses the editor hook. If the result is silent, run `python3 evals/ste_lint.py sample.md` from the repository root. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` | No extra exclusions | Absolute path patterns separated by `:` on Unix or `;` on Windows. The value `*` disables file checks. |
+| `CYBER_SIMPLE_ENGLISH_STRICT` | Off | Set to `1` to check perfect tenses and changes among verification verbs. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude` directory. |
+
+The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. These variables do not disable the Claude Code reply check.
+
+## Unexpected results
+
+- A step passes the hook but fails the procedural check. The hook uses descriptive limits. Run the [procedural example](linting.md#try-a-failing-step-and-its-correction) for step-specific results.
+- A rewrite loses a repeated value. The comparison counts distinct values. Check the number of occurrences and their order in both files.
+- The reply check reports a problem but the command exits with status 0. Check the [four counts in the reply gate](linting.md#select-a-check). The automatic hook also flags filler. Its warnings do not change the command's exit status.
+- The dictionary count stays zero. Check both `not-approved.tsv` and `approved.txt` in `tools/ste-dictionary/`. If either file is missing, the linter skips the dictionary check. [Build both lists](linting.md#check-terms-and-vocabulary) and confirm that the completion message appears. A word in both lists can still produce zero findings because the linter cannot distinguish parts of speech.
+- A finding persists after a correction. Read the reported line and check for another occurrence. The hook limits the number of details in each report.

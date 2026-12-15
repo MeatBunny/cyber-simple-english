@@ -12,7 +12,7 @@
 //   file check does not run there.
 //
 // The rules do not come from this plugin: load them with the "instructions"
-// field (see "OpenCode" in the README). The term table is in the skill, which
+// field (see "OpenCode" in docs/agent-integrations.md). The term table is in the skill, which
 // the agent loads on demand. OpenCode has no check of the chat reply.
 
 import { spawnSync } from 'node:child_process';

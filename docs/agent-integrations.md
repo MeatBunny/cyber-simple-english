@@ -14,7 +14,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [OpenCode](#opencode) | Optional | Instructions | Skill reference | Optional | No |
 | [Google Antigravity](#google-antigravity) | Included | Always on | Conditional rule | No | No |
 
-The table describes the integrations in this repository. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
+The table describes the integrations in this repository. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) start each agent in the table and check what reaches the model. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
 
 ## Claude Code
 
@@ -57,7 +57,7 @@ codex plugin add cyber-simple-english@cyber-simple-english
 
 The plugin installs the skill and a hook that loads the rules in each session.
 
-Codex does not run the hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review the command in `/hooks` and press **t** to trust it. If you do not trust the hook, `codex exec` skips it and shows no warning.
+Codex does not run the hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review the command in `/hooks` and press **t** to trust it. If you do not trust the hook, `codex exec` skips it and shows no warning. The hook runs in the Codex CLI too, not only in the desktop app. The agent tests show this with `codex exec`.
 
 Start a new session. Check the hook status in `/hooks` and run the rewrite below. This integration has no file or reply check.
 

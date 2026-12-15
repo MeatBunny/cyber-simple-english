@@ -47,19 +47,21 @@ For changes to the Pi runner, also run `python3 -m unittest discover -s evals`. 
 
 ## Test the agent integrations
 
-The agent tests start the real Claude Code and OpenCode CLIs and check what the hooks and the plugin send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
+The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
 
-To run the tests in VMs on a libvirt host, copy `tests/agents/local.sh.example` to `tests/agents/local.sh` and set the host. Then run this command from the repository root.
+Run the tests in VMs on a libvirt host. For the final push, or if that host is busy, use the [agents workflow](.github/workflows/agents.yml) on GitHub-hosted runners instead. The workflow runs on a pull request, on a push to `main`, and on request.
+
+To run the tests in VMs, copy `tests/agents/local.sh.example` to `tests/agents/local.sh` and set the host. Then run this command from the repository root. To run fewer agents, give their names: `claude`, `opencode`, `codex`, `gemini`, `copilot`, `goose`, `agy`.
 
 ```sh
-tests/agents/vm.sh claude opencode
+tests/agents/vm.sh
 ```
 
-If the `cse-test` network or the golden Ubuntu 24.04 image in `/var/lib/libvirt/images/cse/` is missing, the script makes it. It rebuilds the image after 30 days. It starts one VM for each agent and destroys each VM after its run. Exit status 0 means that all checks passed, 1 that a check failed, and 2 that the host was busy or the run broke.
+If the `cse-test` network or the golden Ubuntu 24.04 image in `/var/lib/libvirt/images/cse/` is missing, the script makes it. It rebuilds the image after 30 days and after a change to the image setup in the script. It starts one VM with 4 GB of RAM for each agent and destroys each VM after its run. If the new VMs and the running VMs need more RAM than the host has, the host is busy. Exit status 0 means that all checks passed, 1 that a check failed, and 2 that the host was busy or the run broke.
 
 The results are in `scratch/agent-tests/<run id>/<agent>/`. The file `assertions.txt` has one PASS or FAIL line for each check. The folder also holds the agent version, the request log of the fake model, and the agent output.
 
-In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, and nftables, run `sudo tests/agents/run.sh claude` from a copy of the repository. The results are then in `/var/tmp/cse-results/`.
+In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, nftables, and bzip2, run `sudo tests/agents/run.sh claude` from a copy of the repository. Give one agent name. The results are then in `/var/tmp/cse-results/`.
 
 ## Release process
 

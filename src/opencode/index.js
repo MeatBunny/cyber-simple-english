@@ -30,7 +30,7 @@ async function setup(context) {
     if (event.status !== 'completed' || !FILE_TOOLS.has(event.tool)) {
       return;
     }
-    // ponytail: a relative path resolves from the session directory, not from a directory the agent changed to.
+    // A relative path resolves from the session directory, not from a directory the agent changed to.
     const hits = fileCheck(event.input && event.input.path, context.location.directory);
     if (hits) {
       const content = typeof event.result.content === 'string' ? [{ type: 'text', text: event.result.content }] : [...(event.result.content || [])];

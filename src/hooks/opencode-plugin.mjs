@@ -7,9 +7,9 @@
 // - "server" is for the current runtime. After a write or an edit of a
 //   Markdown file, it runs the same file check as the Claude Code hook
 //   (lint_hook.py) and adds the hits to the tool output. The check is advisory.
-// - "setup" is for the v2 runtime (@opencode-ai/plugin/v2). It registers the
-//   skill in this clone. The v2 plugin API has no hook on a tool call, so the
-//   file check does not run there.
+// - "setup" is for the v2 runtime (@opencode-ai/plugin/v2/promise). It
+//   registers the skill in this clone. The v2 plugin API has no hook on a tool
+//   call, so the file check does not run there.
 //
 // The rules do not come from this plugin: load them with the "instructions"
 // field (see "OpenCode" in docs/agent-integrations.md). The term table is in the skill, which

@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# Runs one agent test inside a throwaway machine, as root: run.sh claude|opencode
+# Runs one agent test inside a throwaway machine, as root: run.sh <agent>
+# Agents: claude, opencode, codex, gemini, copilot, goose, agy.
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
 # headless prompt, and checks what reached the fake. Never run it on a workstation.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
 
-agent=${1:?usage: run.sh claude|opencode}
+agent=${1:?usage: run.sh claude|opencode|codex|gemini|copilot|goose|agy}
 tree=$(cd "$(dirname "$0")/../.." && pwd)
 results=${RESULTS:-/var/tmp/cse-results}
 user=csetest
 home=/home/$user
 work=$home/work
 port=8765
+url=http://127.0.0.1:$port
 log=$results/requests.jsonl
 prompt="Write a short note to out.md in the current directory."
+# The first words of the skill's description: a skill listing carries them, the rule block does not.
+skill_desc="Write or rewrite cybersecurity documentation and training material"
 
 [ "$(id -u)" = 0 ] || { echo "run.sh runs as root" >&2; exit 2; }
+node=$(command -v node) || { echo "run.sh needs Node.js on root's PATH" >&2; exit 2; }
+# The skills CLI needs 22.20.
+"$node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)' \
+  || { echo "run.sh needs Node.js 22.20 or later" >&2; exit 2; }
 rm -rf "$results"
 mkdir -p "$results"
 chmod -R a+rX "$tree"
@@ -24,10 +32,19 @@ id "$user" >/dev/null 2>&1 || useradd --no-create-home --home-dir "$home" --shel
 rm -rf "$home"
 install -d -o "$user" -g "$user" -m 0755 "$home" "$work"
 
+# A clean environment: no token of the machine (GITHUB_TOKEN on a runner) reaches the agent.
 as_user() {
-  runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" LANG=C.UTF-8 SHELL=/bin/bash \
-    PATH="$home/.local/bin:$home/.opencode/bin:/usr/local/bin:/usr/bin:/bin" "$@"
+  runuser -u "$user" -- env -i -C "$home" HOME="$home" USER="$user" LOGNAME="$user" LANG=C.UTF-8 SHELL=/bin/bash \
+    PATH="$home/.local/bin:$home/.opencode/bin:$(dirname "$node"):/usr/local/bin:/usr/bin:/bin" "$@"
 }
+# Writes stdin to a file in the test home, owned by the test user.
+put() {
+  install -d -o "$user" -g "$user" "$(dirname "$home/$1")"
+  cat >"$home/$1"
+  chown "$user:" "$home/$1"
+}
+npm_install() { as_user npm install -g --prefix "$home/.local" "$@"; }
+skills_add() { as_user env DISABLE_TELEMETRY=1 npx -y skills add "$tree" -g -y -a "$1"; }
 
 fails=0
 check() {
@@ -57,17 +74,26 @@ sys.exit(1)
 EOF
 }
 
-# True when one request carries every text in its system prompt: the Anthropic
-# "system" field or a message with the system role, where Claude Code puts hook context.
-in_system() {
+# in_request WHERE TEXT...: true when one request carries every text. WHERE is "any" (the
+# whole body), "system" (the system prompt in any protocol, or a system or developer
+# message, where Claude Code puts hook context) or a role (only messages with that role).
+in_request() {
   python3 - "$log" "$@" <<'EOF'
 import json, sys
-for line in open(sys.argv[1], encoding="utf-8"):
+log, where, texts = sys.argv[1], sys.argv[2], sys.argv[3:]
+for line in open(log, encoding="utf-8"):
     body = json.loads(line)["body"]
     if not isinstance(body, dict):
         continue
-    system = json.dumps([body.get("system")] + [m for m in body.get("messages", []) if m.get("role") == "system"])
-    if all(json.dumps(text)[1:-1] in system for text in sys.argv[2:]):
+    hay = body
+    if where != "any":
+        msgs = (body.get("messages") or []) + (body["input"] if isinstance(body.get("input"), list) else [])
+        roles = ("system", "developer") if where == "system" else (where,)
+        hay = [m for m in msgs if isinstance(m, dict) and m.get("role") in roles]
+        if where == "system":
+            hay += [body.get(k) for k in ("system", "instructions", "systemInstruction")]
+    hay = json.dumps(hay)
+    if all(json.dumps(t)[1:-1] in hay for t in texts):
         sys.exit(0)
 sys.exit(1)
 EOF
@@ -88,8 +114,7 @@ case $agent in
     { as_user opencode --help; as_user opencode run --help; } >"$results/help.txt" 2>&1
     # OPENCODE_DISABLE_MODELS_FETCH is not in the docs: record if the binary knows it.
     grep -c -a OPENCODE_DISABLE_MODELS_FETCH "$(readlink -f "$home/.opencode/bin/opencode")" >"$results/models-fetch-knob.txt" || [ $? = 1 ]
-    install -d -o "$user" -g "$user" "$home/.config/opencode"
-    cat >"$home/.config/opencode/opencode.json" <<EOF
+    put .config/opencode/opencode.json <<EOF
 {
   "\$schema": "https://opencode.ai/config.json",
   "providers": {
@@ -97,7 +122,7 @@ case $agent in
       "name": "Fake",
       "env": ["FAKE_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {"baseURL": "http://127.0.0.1:$port/v1"},
+      "settings": {"baseURL": "$url/v1"},
       "models": {"fake-model": {"name": "Fake model"}}
     }
   },
@@ -108,17 +133,80 @@ case $agent in
   "plugins": ["$tree/src/opencode"]
 }
 EOF
-    chown "$user:" "$home/.config/opencode/opencode.json"
     # The configuration as OpenCode resolves it, to show which keys it took.
     as_user env -C "$work" opencode debug config >"$results/config.txt" 2>&1 || echo "exit status $?" >>"$results/config.txt"
     ;;
+  codex)
+    npm_install @openai/codex >"$results/install.txt" 2>&1
+    as_user codex --version >"$results/version.txt"
+    { as_user codex --help; as_user codex exec --help; as_user codex plugin --help; } >"$results/help.txt" 2>&1
+    put .codex/config.toml <<EOF
+model = "fake-model"
+model_provider = "fake"
+check_for_update_on_startup = false
+
+[model_providers.fake]
+name = "Fake"
+base_url = "$url/v1"
+env_key = "FAKE_API_KEY"
+wire_api = "responses"
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+EOF
+    as_user CODEX_HOME="$home/.codex" codex plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
+    as_user CODEX_HOME="$home/.codex" codex plugin add cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
+    ;;
+  gemini)
+    npm_install @google/gemini-cli >"$results/install.txt" 2>&1
+    as_user gemini --version >"$results/version.txt"
+    as_user gemini --help >"$results/help.txt" 2>&1
+    skills_add gemini-cli >>"$results/install.txt" 2>&1
+    put .gemini/settings.json <<EOF
+{
+  "security": {"auth": {"selectedType": "gemini-api-key"}},
+  "privacy": {"usageStatisticsEnabled": false},
+  "general": {"enableAutoUpdate": false, "enableAutoUpdateNotification": false}
+}
+EOF
+    ;;
+  copilot)
+    npm_install @github/copilot >"$results/install.txt" 2>&1
+    as_user copilot --version >"$results/version.txt"
+    as_user copilot --help >"$results/help.txt" 2>&1
+    skills_add github-copilot >>"$results/install.txt" 2>&1
+    put .copilot/providers.json <<EOF
+{"providers": [{"name": "fake", "type": "openai", "baseUrl": "$url/v1", "apiKey": "dummy"}],
+ "models": [{"id": "fake-model", "provider": "fake"}]}
+EOF
+    ;;
+  goose)
+    as_user bash -c 'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash' \
+      >"$results/install.txt" 2>&1
+    as_user goose --version >"$results/version.txt"
+    { as_user goose --help; as_user goose run --help; } >"$results/help.txt" 2>&1
+    skills_add goose >>"$results/install.txt" 2>&1
+    ;;
+  agy)
+    as_user bash -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' >"$results/install.txt" 2>&1
+    as_user agy --version >"$results/version.txt"
+    { as_user agy --help; as_user agy plugin --help; } >"$results/help.txt" 2>&1
+    put .gemini/antigravity-cli/settings.json <<EOF
+{"modelProvider": "gemini"}
+EOF
+    as_user agy plugin install "$tree" >>"$results/install.txt" 2>&1
+    ;;
   *) echo "unknown agent: $agent" >&2; exit 2 ;;
 esac
+find "$home" -path "$home/.npm" -prune -o -path "$home/.local/lib" -prune -o -print >"$results/home-files.txt"
 
 python3 "$tree/tests/agents/fake_model.py" --port "$port" --log "$log" --workdir "$work" &
 fake=$!
 trap 'kill $fake' EXIT
-for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.1; done
+for _ in $(seq 50); do curl -s -o /dev/null "$url/" && break; sleep 0.1; done
 
 uid=$(id -u "$user")
 nft -f - <<EOF
@@ -138,17 +226,38 @@ nft list table inet cse_test >"$results/firewall-before.txt"
 set +e
 case $agent in
   claude)
-    as_user ANTHROPIC_BASE_URL="http://127.0.0.1:$port" ANTHROPIC_AUTH_TOKEN=dummy \
+    as_user ANTHROPIC_BASE_URL="$url" ANTHROPIC_AUTH_TOKEN=dummy \
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 \
-      timeout 300 env -C "$work" claude -p "$prompt" --output-format stream-json --verbose --permission-mode acceptEdits \
-      >"$results/output.jsonl" 2>"$results/stderr.txt"
+      timeout 300 env -C "$work" claude -p "$prompt" --output-format stream-json --verbose --permission-mode acceptEdits
     ;;
   opencode)
     as_user FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 \
-      timeout 300 env -C "$work" opencode run --auto --format json -m fake/fake-model "$prompt" \
-      >"$results/output.jsonl" 2>"$results/stderr.txt"
+      timeout 300 env -C "$work" opencode run --auto --format json -m fake/fake-model "$prompt"
     ;;
-esac
+  codex)
+    as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy \
+      timeout 300 env -C "$work" codex exec --skip-git-repo-check --ephemeral --json \
+      --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust "$prompt"
+    ;;
+  gemini)
+    as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
+      timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json
+    ;;
+  copilot)
+    as_user COPILOT_OFFLINE=true COPILOT_PROVIDERS_CONFIG="$home/.copilot/providers.json" \
+      timeout 300 env -C "$work" copilot -p "$prompt" --allow-all-tools --no-ask-user --no-auto-update -s \
+      --output-format json --model fake/fake-model
+    ;;
+  goose)
+    as_user GOOSE_PROVIDER=openai GOOSE_MODEL=fake-model OPENAI_API_KEY=dummy OPENAI_HOST="$url" \
+      GOOSE_DISABLE_KEYRING=1 GOOSE_TELEMETRY_OFF=1 GOOSE_DISABLE_SESSION_NAMING=1 \
+      timeout 300 env -C "$work" goose run --no-session -q -t "$prompt"
+    ;;
+  agy)
+    as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
+      timeout 300 env -C "$work" agy -p "$prompt" --dangerously-skip-permissions --output-format json --print-timeout 5m
+    ;;
+esac </dev/null >"$results/output.jsonl" 2>"$results/stderr.txt"
 echo $? >"$results/exit-code.txt"
 set -e
 nft list table inet cse_test >"$results/firewall.txt"
@@ -156,21 +265,38 @@ cp -a "$work" "$results/work"
 
 check "the agent exited with status 0" test "$(cat "$results/exit-code.txt")" = 0
 check "out.md exists" test -s "$work/out.md"
-check "the lint finding reaches the model with or after the write's tool result" after_tool_result "cyber-simple-english: out.md has"
 case $agent in
   claude)
+    check "the lint finding reaches the model with or after the write's tool result" after_tool_result "cyber-simple-english: out.md has"
     check "the init event lists the plugin with no plugin errors" python3 -c '
 import json, sys
 init = next(e for e in map(json.loads, open(sys.argv[1])) if e.get("type") == "system" and e.get("subtype") == "init")
 names = [p.get("name") for p in init.get("plugins", [])]
 sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") else 1)' "$results/output.jsonl"
     check "the SessionStart rule block reached the model" \
-      in_system "CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY" "Modals: can, will, must."
+      in_request system "CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY" "Modals: can, will, must."
     check "the skill is listed in a request" has "cyber-simple-english:cyber-simple-english" "$log"
     check "the Stop hook message is in the output" has "cyber-simple-english reply check" "$results/output.jsonl"
     ;;
   opencode)
-    check "the rules reached the system prompt" in_system "Modals: can, will, must."
+    check "the lint finding reaches the model with or after the write's tool result" after_tool_result "cyber-simple-english: out.md has"
+    check "the rules reached the system prompt" in_request system "Modals: can, will, must."
+    ;;
+  codex)
+    check "the SessionStart rule block reached the model as developer context" \
+      in_request developer "CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY" "Modals: can, will, must."
+    # Codex lists a skill by its name and the path of its SKILL.md, with no description.
+    check "the skill is listed in a request" \
+      in_request developer "- cyber-simple-english:cyber-simple-english: (file: " "/skills/cyber-simple-english/SKILL.md)"
+    ;;
+  gemini|copilot|goose)
+    check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"
+    ;;
+  agy)
+    check "the rule block is in the system prompt" in_request system "Modals: can, will, must."
+    check "the term table is a conditional rule, by its path and description" \
+      in_request system "/rules/cyber-terms.md: The cybersecurity term table. Read it before you write or check security text."
+    check "the skill is listed in a request" in_request any "cyber-simple-english" "$skill_desc"
     ;;
 esac
 

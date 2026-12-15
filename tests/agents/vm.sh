@@ -110,7 +110,7 @@ systemctl stop apt-daily.timer apt-daily-upgrade.timer unattended-upgrades
 cloud-init status --wait || [ $? = 2 ]
 ag update
 ag -y dist-upgrade
-ag -y install ca-certificates curl gnupg python3 git bubblewrap nftables
+ag -y install ca-certificates curl gnupg python3 git bubblewrap nftables bzip2
 install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
 echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" >/etc/apt/sources.list.d/nodesource.list
@@ -202,7 +202,7 @@ root=$(cd "$here/../.." && pwd)
 self=$(cat "$0")
 remote() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" "bash -c $(printf %q "$self") vm.sh --host $(printf '%q ' "$@")"; }
 
-[ $# -gt 0 ] || set -- claude opencode
+[ $# -gt 0 ] || set -- claude opencode codex gemini copilot goose agy
 run_id=$(date +%Y%m%d-%H%M%S)
 out=$root/scratch/agent-tests/$run_id
 mkdir -p "$out"

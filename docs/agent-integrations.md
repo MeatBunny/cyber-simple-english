@@ -11,7 +11,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
 | [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
 | [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
-| [OpenCode](#opencode) | Optional | Instructions | Skill reference | Optional on current runtime | No |
+| [OpenCode](#opencode) | Optional | Instructions | Skill reference | Optional | No |
 | [Google Antigravity](#google-antigravity) | Included | Always on | Conditional rule | No | No |
 
 The table describes the integrations in this repository. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
@@ -75,6 +75,8 @@ Select each target agent in the installer. Check its skill list for `cyber-simpl
 
 ## OpenCode
 
+These steps are for OpenCode 2. The project does not support OpenCode 1.
+
 Add this URL to the `instructions` array of `opencode.json`. OpenCode then loads the rules in each session.
 
 ```json
@@ -93,13 +95,19 @@ For the optional file check, install Python 3 and clone the repository.
 git clone https://github.com/MeatBunny/cyber-simple-english ~/.config/opencode/cyber-simple-english
 ```
 
-Then add the absolute path of `src/hooks/opencode-plugin.mjs` in the clone to the `plugin` array of `opencode.json`.
+Then add the absolute path of the `src/opencode` directory in the clone to the `plugins` array of `opencode.json`. Replace `HOME_PATH` with the absolute path of your home directory.
 
-The plugin file has the two plugin formats of OpenCode in one default export. The `server` entry is for the current runtime and does the file check. The `setup` entry is for the v2 runtime (`@opencode-ai/plugin/v2/promise`) and registers the skill from the clone. The v2 plugin API has no hook on a tool call, so the file check does not run there.
+```json
+{
+  "plugins": [
+    "HOME_PATH/.config/opencode/cyber-simple-english/src/opencode"
+  ]
+}
+```
 
-Keep the `plugin` key. OpenCode 1.19.6 runs its sessions on the current runtime, which ignores the v2 key `plugins`. The v2 runtime reads `plugin` and `instructions` as they are.
+Give the path of the directory. OpenCode skips a plugin path that names a single file. After a `write` or an `edit` of a Markdown file, the plugin adds the findings of the file check to the tool result. The project has not tested the plugin in a live OpenCode 2 session.
 
-Restart OpenCode. Try the rewrite below. If you enabled the plugin on the current runtime, also run the [file test](troubleshooting.md#no-file-feedback).
+Restart OpenCode. Try the rewrite below. If you enabled the plugin, also run the [file test](troubleshooting.md#no-file-feedback).
 
 ## Google Antigravity
 

@@ -25,7 +25,7 @@ Look for the activation line and the document and reply rules. The fallback has 
 
 ## No file feedback
 
-Use Claude Code or the current OpenCode runtime with its file plugin. Ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, or OpenCode 2 with its file plugin. Ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 

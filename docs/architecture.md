@@ -30,7 +30,7 @@ If the prompt is missing or the result exceeds 9,500 characters, the script retu
 - Claude Code requests the skill through the Skill tool or a slash command. The hooks send the term table in sections on `PostToolUse` or `UserPromptExpansion`. Each event has four part requests. An unused part returns no text.
 - If the script finds the term table, it gives Codex the absolute path. The agent reads the file for security text. The hook runs on startup, resume, clear, compaction, and fork after trust approval.
 - Antigravity loads [the general rules](../rules/AGENTS.md) automatically and selects [the term table](../rules/cyber-terms.md) by task.
-- OpenCode reads the configured instructions. Its [plugin](../src/hooks/opencode-plugin.mjs) supplies a file check on the current runtime or registers the skill on v2.
+- OpenCode reads the configured instructions. Its [plugin](../src/opencode/index.js) runs the file check after a write or an edit.
 - With a skill-only installation, the agent reads the references on demand. The installation includes no event hooks.
 
 ## Trace an edit

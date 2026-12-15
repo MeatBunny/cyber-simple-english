@@ -28,7 +28,7 @@ The [Claude Code](../.claude-plugin/plugin.json) and [Codex](../.codex-plugin/ho
 If the prompt is missing or the result exceeds 9,500 characters, the script returns a short fallback. It writes a warning to standard error for an oversized result. The limit keeps the output below the Claude Code cap.
 
 - Claude Code requests the skill through the Skill tool or a slash command. The hooks send the term table in sections on `PostToolUse` or `UserPromptExpansion`. Each event has four part requests. An unused part returns no text.
-- If the script finds the term table, it gives Codex the absolute path. The agent reads the file for security text. The hook runs on startup, resume, clear, and compaction after trust approval.
+- If the script finds the term table, it gives Codex the absolute path. The agent reads the file for security text. The hook runs on startup, resume, clear, compaction, and fork after trust approval.
 - Antigravity loads [the general rules](../rules/AGENTS.md) automatically and selects [the term table](../rules/cyber-terms.md) by task.
 - OpenCode reads the configured instructions. Its [plugin](../src/hooks/opencode-plugin.mjs) supplies a file check on the current runtime or registers the skill on v2.
 - With a skill-only installation, the agent reads the references on demand. The installation includes no event hooks.

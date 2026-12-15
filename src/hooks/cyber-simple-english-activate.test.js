@@ -117,6 +117,14 @@ test('Claude Code gets the Skill tool line and Codex gets the file line', () => 
   }
 });
 
+test('the Codex hook runs for each SessionStart source', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
+  const matcher = new RegExp(hooks.SessionStart[0].matcher);
+  for (const source of ['startup', 'resume', 'clear', 'compact', 'fork']) {
+    assert.ok(matcher.test(source), source);
+  }
+});
+
 test('sends the whole cyber term table in parts that fit the cap', () => {
   const file = path.resolve(__dirname, '..', '..', 'skills', 'cyber-simple-english', 'references', 'cyber-terms.md');
   const text = fs.readFileSync(file, 'utf8').trim();

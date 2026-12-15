@@ -2,7 +2,7 @@
 
 Use an issue for a question or a bug. Pull requests are welcome.
 
-- Before you push, run the five commands in [check.yml](.github/workflows/check.yml).
+- Before you push, run the six commands in [check.yml](.github/workflows/check.yml).
 - The rule block, the term table, and the version each have copies in more than one file. The start of `evals/check_numbers.py` lists the copies. Change all copies together.
 - If an agent wrote the code, say so in the pull request.
 - Do not put attribution trailers on commits or pull requests.
@@ -38,9 +38,10 @@ node --test src/hooks/cyber-simple-english-activate.test.js
 python3 src/hooks/test_lint_hook.py
 python3 tools/ste-dictionary/ste_dict_lint.py --self-test
 python3 evals/check_numbers.py
+python3 tests/agents/fake_model.py --self-test
 ```
 
-Each command must exit with status 0. If the last check reports a mismatch, find the affected row above. Compare the copies with the intended text and preserve file-specific instructions. Run the check again after the correction.
+Each command must exit with status 0. If `evals/check_numbers.py` reports a mismatch, find the affected row above. Compare the copies with the intended text and preserve file-specific instructions. Run the check again after the correction.
 
 For changes to the Pi runner, also run `python3 -m unittest discover -s evals`. These tests run locally without a model account. See the [evaluation guide](evals/README.md) for live runs.
 

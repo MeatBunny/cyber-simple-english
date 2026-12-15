@@ -23,7 +23,7 @@ Changes from a review of the published evidence on the rules, and two decisions 
 - Rewrite check: `python3 evals/ste_lint.py --compare BEFORE AFTER` lists the code, numbers, URLs, quoted strings, and command flags that a rewrite lost or added. In Claude Code, the file check now also runs on MultiEdit. After an Edit or a MultiEdit, it names each of these items that the edit removed.
 - Term table: the term table no longer loads in every session. Claude Code adds it when the skill loads, Antigravity reads the rule only for security text, and the OpenCode instructions load only the rule block.
 - `SKILL.md`: the description is shorter and fits the limit of 1024 characters in the Agent Skills specification.
-- README: the "Scope" section agrees with the new rules for assessments, and the two Strict switches name the perfect-tense count.
+- Documentation: the README is a short start page. New guides cover installation for the seven integrations (docs/agent-integrations.md), writing examples (docs/writing.md), linting (docs/linting.md), troubleshooting (docs/troubleshooting.md), how the rules load (docs/architecture.md), and evaluation (evals/README.md). CONTRIBUTING.md lists the copies to change together and the release steps. The README "Scope" section agrees with the new rules for assessments. The two Strict switches, in docs/agent-integrations.md and docs/linting.md, name the perfect-tense count.
 
 ## 1.1.0, 2026-12-04
 

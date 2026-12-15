@@ -29,7 +29,7 @@ Use Claude Code or the current OpenCode runtime with its file plugin. Ask the ag
 
 > You should simply read the log if the check fails.
 
-Inspect the write result for three findings. A shell command that writes the file bypasses the editor hook. If the result is silent, run `python3 evals/ste_lint.py sample.md` from the repository root. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
+Inspect the write result for three findings. A shell command that writes the file bypasses the editor hook. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
 
 | Setting | Default | Effect |
 |---|---|---|

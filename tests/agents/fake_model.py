@@ -2,15 +2,18 @@
 """Fake model server for the agent tests. Standard library only.
 
 It listens on 127.0.0.1 and plays the model for an agent CLI: Anthropic Messages
-(POST /v1/messages, /v1/messages/count_tokens, HEAD /api/hello) and OpenAI Chat
-Completions (POST /v1/chat/completions, GET /v1/models). Each request goes to the
-log as one JSON line: method, path, headers without credentials, and body.
+(POST /v1/messages, /v1/messages/count_tokens, HEAD /api/hello), OpenAI Chat
+Completions (POST /v1/chat/completions, GET /v1/models), OpenAI Responses (POST
+/v1/responses) and Gemini (POST /<version>/models/<model>:streamGenerateContent,
+:generateContent, :countTokens). Each request goes to the log as one JSON line:
+method, path, headers without credentials, and body.
 
-The script: when the request offers a write-file tool and the conversation has no
-tool result yet, the answer is one call of that tool. It writes out.md in the
-work directory with text that the project's linter flags. Every other request
-gets a short text. The final text has a filler opener and closer, so the reply
-check flags it too.
+The script: when the request offers a write-file tool (or Codex's apply_patch or
+exec_command) and the conversation has no tool result yet, the answer is one call
+of that tool.
+It writes out.md in the work directory with text that the project's linter flags.
+Every other request gets a short text. The final text has a filler opener and
+closer, so the reply check flags it too.
 
 Usage:
   python3 fake_model.py --port 8765 --log requests.jsonl --workdir /path/to/work
@@ -21,6 +24,8 @@ import http.server
 import json
 import os
 import pathlib
+import re
+import shlex
 import sys
 import threading
 import urllib.error
@@ -33,39 +38,54 @@ SHORT = "Fake title"
 SECRET_HEADERS = {"authorization", "x-api-key", "cookie", "proxy-authorization"}
 
 
-def write_tool(tools):
-    """(name, path parameter, content parameter) of the write-file tool, or None."""
+WRITE_NAMES = {"write", "write_file", "create", "write_to_file"}
+PATCH = "*** Begin Patch\n*** Add File: out.md\n" + "".join("+" + line + "\n" for line in NOTE.splitlines()) + "*** End Patch\n"
+
+
+def tool_specs(tools):
+    """(name, type, properties) of each tool: Anthropic, Chat Completions, Responses or Gemini."""
     for tool in tools or []:
-        spec = tool.get("function", tool)  # OpenAI nests the tool under "function"
-        if str(spec.get("name", "")).lower() != "write":
-            continue
-        props = (spec.get("input_schema") or spec.get("parameters") or {}).get("properties", {})
-        path = next((p for p in props if "path" in p.lower()), None)
-        content = next((p for p in props if "content" in p.lower()), None)
-        if path and content:
-            return spec["name"], path, content
+        # Chat Completions nests the tool under "function", Gemini lists it under "functionDeclarations".
+        for spec in tool.get("functionDeclarations") or [tool.get("function", tool)]:
+            schema = spec.get("input_schema") or spec.get("parameters") or spec.get("parametersJsonSchema") or {}
+            yield str(spec.get("name", "")), tool.get("type"), schema.get("properties") or {}
+
+
+def tool_call(tools, workdir):
+    """("tool", name, arguments) for the write-file tool, ("custom", name, input) for a freeform apply_patch, or None."""
+    for name, kind, props in tool_specs(tools):
+        if name.lower() in WRITE_NAMES:
+            path = next((p for p in props if "path" in p.lower()), None) or next((p for p in props if "file" in p.lower() and "text" not in p.lower()), None)
+            content = next((p for p in props if "content" in p.lower() or "text" in p.lower()), None)
+            if path and content:
+                return ("tool", name, {path: str(pathlib.Path(workdir, "out.md")), content: NOTE})
+    for name, kind, props in tool_specs(tools):
+        if name == "apply_patch":
+            return ("custom", name, PATCH) if kind == "custom" else ("tool", name, {next(iter(props), "input"): PATCH})
+    # Codex offers neither for a model it does not know, only a shell command tool.
+    for name, kind, props in tool_specs(tools):
+        if name == "exec_command" and "cmd" in props:
+            return ("tool", name, {"cmd": f"printf %s {shlex.quote(NOTE)} > {shlex.quote(str(pathlib.Path(workdir, 'out.md')))}"})
     return None
 
 
-def has_tool_result(messages):
-    for m in messages or []:
-        if m.get("role") == "tool":
+def has_tool_result(body):
+    """True when the conversation holds a tool result, in any of the four protocols."""
+    for m in (body.get("messages") or []) + (body.get("input") if isinstance(body.get("input"), list) else []):
+        if m.get("role") == "tool" or m.get("type") in ("function_call_output", "custom_tool_call_output"):
             return True
         content = m.get("content")
         if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
             return True
-    return False
+    return any("functionResponse" in p for c in body.get("contents") or [] for p in c.get("parts") or [])
 
 
 def decide(body, workdir):
-    """("tool", name, arguments) or ("text", text)."""
-    tool = write_tool(body.get("tools"))
-    if not tool:
+    """("tool", name, arguments), ("custom", name, input) or ("text", text)."""
+    answer = tool_call(body.get("tools"), workdir)
+    if not answer:
         return ("text", SHORT)
-    if has_tool_result(body.get("messages")):
-        return ("text", FINAL)
-    name, path, content = tool
-    return ("tool", name, {path: str(pathlib.Path(workdir, "out.md")), content: NOTE})
+    return ("text", FINAL) if has_tool_result(body) else answer
 
 
 def sse(events):
@@ -116,6 +136,50 @@ def openai(body, answer):
     return "text/event-stream", ("".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n").encode()
 
 
+def responses(body, answer):
+    usage = {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10,
+             "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 20}
+    base = {"id": "resp_fake", "object": "response", "created_at": 0, "model": body.get("model", MODEL)}
+    ref = {"output_index": 0, "item_id": "item_fake"}
+    if answer[0] == "tool":
+        item = {"type": "function_call", "id": "item_fake", "call_id": "call_fake_1", "name": answer[1], "arguments": json.dumps(answer[2])}
+        added, value = {**item, "arguments": ""}, item["arguments"]
+        middle = [{"type": "response.function_call_arguments.delta", **ref, "delta": value},
+                  {"type": "response.function_call_arguments.done", **ref, "arguments": value}]
+    elif answer[0] == "custom":
+        item = {"type": "custom_tool_call", "id": "item_fake", "call_id": "call_fake_1", "name": answer[1], "input": answer[2]}
+        added, value = {**item, "input": ""}, item["input"]
+        middle = [{"type": "response.custom_tool_call_input.delta", **ref, "delta": value},
+                  {"type": "response.custom_tool_call_input.done", **ref, "input": value}]
+    else:
+        part = {"type": "output_text", "text": answer[1], "annotations": []}
+        item = {"type": "message", "id": "item_fake", "role": "assistant", "content": [part]}
+        added = {**item, "content": []}
+        middle = [{"type": "response.content_part.added", **ref, "content_index": 0, "part": {**part, "text": ""}},
+                  {"type": "response.output_text.delta", **ref, "content_index": 0, "delta": answer[1]},
+                  {"type": "response.output_text.done", **ref, "content_index": 0, "text": answer[1]},
+                  {"type": "response.content_part.done", **ref, "content_index": 0, "part": part}]
+    done = {**base, "status": "completed", "output": [{**item, "status": "completed"}], "usage": usage}
+    if not body.get("stream"):
+        return "application/json", json.dumps(done).encode()
+    events = [{"type": "response.created", "response": {**base, "status": "in_progress", "output": []}},
+              {"type": "response.output_item.added", "output_index": 0, "item": {**added, "status": "in_progress"}},
+              *middle,
+              {"type": "response.output_item.done", "output_index": 0, "item": done["output"][0]},
+              {"type": "response.completed", "response": done}]
+    return "text/event-stream", sse([{**e, "sequence_number": i} for i, e in enumerate(events)])
+
+
+def gemini(answer, sse_stream, stream):
+    """A streamed answer is one SSE event with ?alt=sse, else a JSON array of one chunk."""
+    part = {"functionCall": {"name": answer[1], "args": answer[2]}} if answer[0] == "tool" else {"text": answer[1]}
+    reply = {"candidates": [{"content": {"role": "model", "parts": [part]}, "finishReason": "STOP", "index": 0}],
+             "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 10, "totalTokenCount": 20}, "modelVersion": MODEL}
+    if sse_stream:
+        return "text/event-stream", f"data: {json.dumps(reply)}\n\n".encode()
+    return "application/json", json.dumps([reply] if stream else reply).encode()
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -156,12 +220,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self.read_body()
         self.record(body)
         path = self.path.split("?")[0]
-        if not isinstance(body, dict) or path not in ("/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions"):
+        # Gemini: /v1beta/models/<model>:<method>, with any API version and model name.
+        method = re.fullmatch(r"/v1\w*/models/[^/:]+:(\w+)", path)
+        method = method and method.group(1)
+        known = path in ("/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions", "/v1/responses")
+        if not isinstance(body, dict) or not (known or method in ("streamGenerateContent", "generateContent", "countTokens")):
             return self.send(404, data=b'{"error": "not found"}')
         if path == "/v1/messages/count_tokens":
             return self.send(200, data=b'{"input_tokens": 10}')
+        if method == "countTokens":
+            return self.send(200, data=b'{"totalTokens": 10}')
         answer = decide(body, self.server.workdir)
-        self.send(200, *(anthropic if path == "/v1/messages" else openai)(body, answer))
+        if method:
+            stream = method == "streamGenerateContent"
+            return self.send(200, *gemini(answer, stream and "alt=sse" in self.path, stream))
+        self.send(200, *{"/v1/messages": anthropic, "/v1/chat/completions": openai, "/v1/responses": responses}[path](body, answer))
 
 
 def serve(port, log, workdir):
@@ -171,6 +244,7 @@ def serve(port, log, workdir):
 
 
 def self_test():
+    import subprocess
     import tempfile
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent / "evals"))
     import ste_lint
@@ -224,15 +298,49 @@ def self_test():
         status, kind, text = call("/v1/chat/completions", {"model": MODEL, "messages": [user]})
         assert json.loads(text)["choices"][0]["message"]["content"] == SHORT, text
         assert json.loads(call("/v1/models", method="GET")[2])["data"][0]["id"] == MODEL
-        assert call("/v1/other", {})[0] == 404 and call("/other", method="GET")[0] == 404
+
+        fn_write = {"type": "function", "name": "create", "parameters": {"properties": {"path": {}, "file_text": {}}}}
+        status, kind, text = call("/v1/responses", {"model": MODEL, "stream": True, "tools": [fn_write], "input": [user]})
+        evs = events(text)
+        assert kind == "text/event-stream" and [e["sequence_number"] for e in evs] == list(range(len(evs))), text
+        assert [e["type"] for e in evs] == ["response.created", "response.output_item.added", "response.function_call_arguments.delta",
+                                           "response.function_call_arguments.done", "response.output_item.done", "response.completed"], evs
+        item = evs[4]["item"]
+        assert item["name"] == "create" and json.loads(item["arguments"]) == {"path": "/work/out.md", "file_text": NOTE}, item
+        patch = {"type": "custom", "name": "apply_patch", "format": {"type": "grammar"}}
+        evs = events(call("/v1/responses", {"model": MODEL, "stream": True, "tools": [patch], "input": [user]})[2])
+        assert evs[4]["item"]["type"] == "custom_tool_call" and evs[3]["input"] == PATCH, evs
+        output = {"type": "custom_tool_call_output", "call_id": "call_fake_1", "output": "ok"}
+        evs = events(call("/v1/responses", {"model": MODEL, "stream": True, "tools": [patch], "input": [user, output]})[2])
+        assert evs[3]["delta"] == FINAL and evs[-1]["response"]["output"][0]["content"][0]["text"] == FINAL, evs
+        shell = {"type": "function", "name": "exec_command", "parameters": {"properties": {"cmd": {}, "workdir": {}}}}
+        evs = events(call("/v1/responses", {"model": MODEL, "stream": True, "tools": [shell], "input": [user]})[2])
+        cmd = json.loads(evs[4]["item"]["arguments"])["cmd"]
+        subprocess.run(["sh", "-c", cmd.replace("/work/out.md", str(pathlib.Path(d, "out.md")))], check=True)
+        assert pathlib.Path(d, "out.md").read_text(encoding="utf-8") == NOTE, cmd
+        status, kind, text = call("/v1/responses", {"model": MODEL, "input": "Hi"})
+        assert json.loads(text)["output"][0]["content"][0]["text"] == SHORT, text
+
+        gem_write = {"functionDeclarations": [{"name": "write_file", "parametersJsonSchema": {"properties": {"file_path": {}, "content": {}}}}]}
+        contents = [{"role": "user", "parts": [{"text": "Write a note."}]}]
+        status, kind, text = call("/v1beta/models/any-model:streamGenerateContent?alt=sse", {"contents": contents, "tools": [gem_write]})
+        part = events(text)[0]["candidates"][0]["content"]["parts"][0]
+        assert kind == "text/event-stream" and part == {"functionCall": {"name": "write_file", "args": {"file_path": "/work/out.md", "content": NOTE}}}, text
+        contents.append({"role": "user", "parts": [{"functionResponse": {"name": "write_file", "response": {"output": "ok"}}}]})
+        text = call("/v1beta/models/m:streamGenerateContent", {"contents": contents, "tools": [gem_write]})[2]
+        assert json.loads(text)[0]["candidates"][0]["content"]["parts"] == [{"text": FINAL}], text
+        text = call("/v1beta/models/m:generateContent", {"contents": contents[:1]})[2]
+        assert json.loads(text)["candidates"][0]["content"]["parts"] == [{"text": SHORT}], text
+        assert json.loads(call("/v1beta/models/m:countTokens", {"contents": contents})[2]) == {"totalTokens": 10}
+        assert call("/v1/other", {})[0] == 404 and call("/v1beta/models/m:other", {})[0] == 404 and call("/other", method="GET")[0] == 404
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 11, len(lines)
+        assert len(lines) == 21, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]
-    print("self-test OK: both protocols and the request log")
+    print("self-test OK: the four protocols and the request log")
 
 
 def main():

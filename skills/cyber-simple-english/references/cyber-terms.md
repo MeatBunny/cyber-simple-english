@@ -1,6 +1,6 @@
 # Cybersecurity terms
 
-This table is ours, not the ASD dictionary. Rules 1.5, 1.8, and 1.12 permit domain terms. This file names the security terms to keep, the terms to constrain, and the terms to replace. It also says when to define a term and when to expand an abbreviation. Read it before you write or check cybersecurity text. The backticks in these tables mark the text that the linter reads. In a document, write an abbreviation in normal font.
+This table is ours, not the ASD dictionary. Rules 1.5, 1.8, and 1.12 permit domain terms. This file names the security terms to keep, the terms to constrain, and the terms to replace. It also says when to define a term and when to expand an abbreviation. Read it before you write or check cybersecurity text. The linter reads the first cell of each row that has "yes" in the Linter column. In a document, write an abbreviation in normal font.
 
 Three rules apply to every table:
 

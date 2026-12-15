@@ -79,7 +79,7 @@ python3 tools/ste-dictionary/ste_dict_lint.py --self-test
 
 The first example reports `cyber: 1` and suggests "blocklist". Review `cyber_hits` for security terms and `slop_hits` for filler. The tool skips headings, code, and URLs. A word can have several meanings or parts of speech. Check each suggestion in context.
 
-Without the dictionary files, `not_approved` stays zero. The other two checks still run. To enable the dictionary check, [request Issue 9 from ASD](https://www.asd-ste100.org/request.html). Install `pdftotext`. Replace `PDF_PATH` with the absolute path to your PDF. Keep the output names unchanged.
+Without the dictionary files, `not_approved` stays zero. The other two checks still run. To enable the dictionary check, [request Issue 9 from ASD](https://www.asd-ste100.org/STE_downloads.html). Install `pdftotext`. Replace `PDF_PATH` with the absolute path to your PDF. Keep the output names unchanged.
 
 ```sh
 (

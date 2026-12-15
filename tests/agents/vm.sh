@@ -67,12 +67,15 @@ vm_install() { # name console --disk arguments...
     --serial "file,path=$console" --pm suspend_to_mem.enabled=off,suspend_to_disk.enabled=off --noautoconsole >/dev/null
 }
 
-# Rebuild the golden image when it is missing or older than 30 days, unless an overlay backs on it.
+# Rebuild the golden image when it is missing, older than 30 days or built by another version of
+# this recipe ($GOLDEN.sum), unless an overlay backs on it.
 golden() {
   [ -d "$DIR" ] || { echo "$DIR is missing" >&2; exit 2; }
-  if [ -f "$GOLDEN" ] && [ -z "$(find "$GOLDEN" -mtime +30)" ]; then return 0; fi
+  local sum
+  sum=$(declare -f golden vm_install | sha256sum | cut -d' ' -f1)
+  if [ -f "$GOLDEN" ] && [ -z "$(find "$GOLDEN" -mtime +30)" ] && [ "$(cat "$GOLDEN.sum" 2>/dev/null)" = "$sum" ]; then return 0; fi
   if [ -f "$GOLDEN" ] && compgen -G "$DIR/cse-*.qcow2" >/dev/null; then
-    echo "golden image is old, but an overlay backs on it: kept" >&2
+    echo "golden image is old or from another recipe, but an overlay backs on it: kept" >&2
     return 0
   fi
   local build=$DIR/golden-build disk=$DIR/golden-build.qcow2 seed=$DIR/golden-seed.iso src
@@ -118,7 +121,8 @@ apt-get clean
 truncate -s 0 /etc/machine-id
 rm -rf /var/lib/dhcp/* /var/lib/systemd/network/*
 touch /etc/cloud/cloud-init.disabled
-systemctl poweroff --no-block
+# Later, so that SSH returns this script's status before the guest goes down.
+systemd-run --on-active=5 systemctl poweroff
 EOF
   local i
   for i in $(seq 60); do
@@ -129,6 +133,7 @@ EOF
   drop cse-golden
   chmod 0444 "$disk"
   mv -f "$disk" "$GOLDEN"
+  echo "$sum" >"$GOLDEN.sum"
   rm -rf "$build" "$seed"
 }
 

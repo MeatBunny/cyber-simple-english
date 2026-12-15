@@ -63,13 +63,13 @@ Start a new session. Check the hook status in `/hooks` and run the rewrite below
 
 ## Gemini CLI, GitHub Copilot CLI, Goose
 
-Install Node.js with `npx`. Run the installer.
+Install Node.js 22.20 or later with `npx`. Run the installer.
 
 ```
-npx skills add MeatBunny/cyber-simple-english
+npx skills add MeatBunny/cyber-simple-english -g
 ```
 
-This command uses the [skills CLI](https://github.com/vercel-labs/skills). It installs the skill only, with no hooks and no output style.
+This command uses the [skills CLI](https://github.com/vercel-labs/skills). It installs the skill only, with no hooks and no output style. Without `-g`, the skill installs in the current project only.
 
 Select each target agent in the installer. Check its skill list for `cyber-simple-english`, then request the rewrite below.
 

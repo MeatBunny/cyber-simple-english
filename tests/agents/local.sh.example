@@ -1,0 +1,6 @@
+# Copy to tests/agents/local.sh (gitignored) and set the libvirt host that runs the VMs.
+# The account needs SSH key login and membership in the libvirt group. The host needs
+# virt-install, qemu-img, genisoimage, the folder /var/lib/libvirt/images/cse/, and
+# the Ubuntu 24.04 cloud image with its .sha256 file at
+# /var/lib/libvirt/images/templates/ubuntu-noble-cloud/ubuntu-noble-cloud-latest.img.
+HOST=user@libvirt-host

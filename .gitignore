@@ -10,3 +10,7 @@ tools/ste-dictionary/not-approved.tsv
 
 # environment files
 .env
+
+# tests/agents: the libvirt host of this checkout, and the results of vm.sh
+tests/agents/local.sh
+scratch/agent-tests/

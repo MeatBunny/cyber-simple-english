@@ -13,12 +13,12 @@ printf '%s\n' 'If the check fails, read the log.' > "$samples/revised__getting-s
 python3 evals/score_text_dir.py "$samples"
 ```
 
-| Condition | Samples | Words | Findings per 100 words |
-|---|---:|---:|---:|
-| baseline | 1 | 10 | 30.00 |
-| revised | 1 | 7 | 0.00 |
+| Model | Condition | n | viol/100w | Reduction vs baseline | em-dash | bold spans | words |
+|---|---|---:|---:|---:|---:|---:|---:|
+| (single) | baseline | 1 | 30.00 | 0.0% | 0 | 0 | 10 |
+| (single) | revised | 1 | 0.00 | 100.0% | 0 | 0 | 7 |
 
-Three findings in ten words give a rate of 30 per 100 words. The reported 100% reduction applies to this pair alone. The project publishes no model benchmark results.
+Three findings in ten words give a `viol/100w` of 30. The 100% in `Reduction vs baseline` applies to this pair alone. The project publishes no model benchmark results.
 
 The [scorer](score_text_dir.py) reads `condition__scenario.txt` or `model__condition__scenario.txt`. Use an ID from [scenarios.json](scenarios.json). The ID selects the writing type. If `baseline` exists, the scorer uses it as the reference. Otherwise, it uses the first condition in alphabetical order. It skips empty responses and recognized login or session errors. Compare sample counts before you interpret the rates.
 

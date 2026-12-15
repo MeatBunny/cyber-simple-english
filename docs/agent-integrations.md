@@ -105,7 +105,7 @@ Then add the absolute path of the `src/opencode` directory in the clone to the `
 }
 ```
 
-Give the path of the directory. OpenCode skips a plugin path that names a single file. After a `write` or an `edit` of a Markdown file, the plugin adds the findings of the file check to the tool result. The project has not tested the plugin in a live OpenCode 2 session.
+Give the path of the directory. OpenCode skips a plugin path that names a single file. After a `write` or an `edit` of a Markdown file, the plugin adds the findings of the file check to the tool result. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) check the plugin in a live OpenCode 2 session.
 
 Restart OpenCode. Try the rewrite below. If you enabled the plugin, also run the [file test](troubleshooting.md#no-file-feedback).
 

@@ -1,20 +1,20 @@
 ---
 name: cyber-simple-english
 description: |
-  Write or rewrite cybersecurity documentation and training material in plain
-  English, built on the writing rules of ASD-STE100 Simplified Technical
-  English: short sentences, active voice, simple tenses, one word one meaning,
-  condition before command, no AI slop. The default reader is a security
-  practitioner, so standard security terms get no definitions. For a learner
-  the skill defines terms; for a layperson it replaces them. Strict mode
-  applies full STE vocabulary compliance on demand when the user names STE,
-  ASD-STE100, strict mode, or compliance. Use for runbooks, playbooks,
-  procedures, training modules, lab guides, onboarding docs, incident notes,
-  READMEs, error messages, and release notes. Not for findings, risk
-  narratives, or marketing. Also use when the user says "STE", "Simplified
-  Technical English", "ASD-STE100", "plain English", "layman's terms",
+  Writes or rewrites cybersecurity documentation and training material in
+  plain English, built on the writing rules of ASD-STE100 Simplified
+  Technical English: short sentences, active voice, simple tenses, one word
+  one meaning, condition before command, no AI slop. The default reader is a
+  security practitioner. For a learner the skill defines terms, and for a
+  layperson it replaces them. Use only for text about security: runbooks,
+  playbooks, procedures, training modules, lab guides, onboarding docs,
+  incident notes, READMEs, error messages, and release notes. For such text,
+  also use when the user says "plain English", "layman's terms",
   "explain it simply", "no jargon", "de-slop", "make this readable", or
-  "write for non-native readers". The reply answers first, in prose or a list.
+  "write for non-native readers". Strict mode applies the full STE
+  vocabulary. Use it when the user names STE or ASD-STE100, or asks for the
+  strict mode or the compliance check of this skill. Not for findings, risk
+  narratives, or marketing.
 license: MIT
 compatibility: claude-code codex opencode antigravity gemini-cli github-copilot goose
 metadata:
@@ -60,7 +60,7 @@ After (procedural, headed, numbered):
 
 ## The Reply
 
-Every chat reply, in every mode, follows these rules:
+While you work on security text with this skill, each chat reply follows these rules, in Plain mode and in Strict mode. If the user asks for a format, such as a table or headers, that format wins over rule 1.
 
 1. Answer in prose. A list is permitted for steps or parallel items: numbered for steps in order, bulleted for parallel items, in the form that document rule 11 gives. No headers, no bold, no tables. A code block is legal when the reader must copy it.
 2. Work out the answer before you write the first sentence. The first sentence gives the answer or the result. Do not restate the question.
@@ -81,7 +81,7 @@ After: No, a fixed 60-second beacon to an unknown domain is not normal for a fil
 
 ## Modes
 
-Plain is the default and is all of the above. If the user names STE, ASD-STE100, strict mode, or compliance, apply Strict mode: read `references/strict-vocabulary.md` before you draft the document, and say once that no tool guarantees compliance. The reply stays Plain in every mode.
+Plain is the default and is all of the above. Use Strict mode only if the user names STE or ASD-STE100, or asks for the strict mode or the compliance check of this skill. In Strict mode, read `references/strict-vocabulary.md` before you draft the document, and say once that no tool guarantees compliance. The reply stays Plain in every mode.
 
 When asked to CHECK text instead of writing it, first open `references/rule-catalog.md`. Then report each violation as: rule number quoted from that file, the offending text, a compliant rewrite. Never cite a rule number from memory. When the user asked for compliance, end with one sentence: no tool can guarantee ASD-STE100 compliance, and the standard is free on request at asd-ste100.org.
 

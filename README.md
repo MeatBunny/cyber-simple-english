@@ -29,7 +29,7 @@ The agent writes the text. A separate linter can flag wording problems and chang
 
 ## Scope
 
-Use the skill for text that tells the reader what to do or what happened: runbooks, playbooks, training modules, lab guides, incident notes, READMEs, error messages, release notes, status updates, and chat replies.
+Use the skill for security text that tells the reader what to do or what happened: runbooks, playbooks, training modules, lab guides, incident notes, READMEs, error messages, release notes, status updates, and the chat replies in that work. The rules do not apply to other work unless you ask for this style.
 
 Avoid the skill for persuasive text and documents with mandatory wording.
 

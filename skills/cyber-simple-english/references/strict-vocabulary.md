@@ -1,6 +1,6 @@
 # Strict mode: the dictionary discipline
 
-If the user names STE, ASD-STE100, strict mode, or compliance, read this file. Strict mode adds dictionary rules to the document. It overrides Plain mode's verb variety (`verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, `observe`), and the Plain-mode permissions for the present perfect and for "may". It does not change the reply to the user, which stays in Plain mode.
+If the user names STE or ASD-STE100, or asks for the strict mode or the compliance check of this skill, read this file. Strict mode adds dictionary rules to the document. It overrides Plain mode's verb variety (`verify`, `confirm`, `check`, `determine`, `identify`, `locate`, `inspect`, `observe`), and the Plain-mode permissions for the present perfect and for "may". It does not change the reply to the user, which stays in Plain mode.
 
 The official dictionary (about 900 approved words and 1,200 rejected words with their alternatives) is copyrighted by ASD and is not reproduced here. This file gives the rules that depend on it, the rulings that software writers meet most, and the words the standard names as recurring errors. Tell the user, one time per conversation and in one sentence, that this index is lossy and that full compliance needs the official dictionary (free at asd-ste100.org).
 

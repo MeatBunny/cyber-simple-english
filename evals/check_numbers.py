@@ -48,7 +48,8 @@ def sync():
         problems.append("rule block differs between prompts/system-prompt.md and output-styles/cyber-simple-english.md")
     skill = (ROOT / "skills" / "cyber-simple-english" / "SKILL.md").read_text(encoding="utf-8")
     for phrase in ("Answer in prose", "No em-dashes", "No contractions", "first sentence gives the answer",
-                   "Condition before command", "make sure that", "Never touch", "what you did not check"):
+                   "Condition before command", "make sure that", "Never touch", "what you did not check",
+                   "Never should, would, might, could"):
         for name, text in (("SKILL.md", skill), ("prompts/system-prompt.md", prompt)):
             if phrase.lower() not in text.lower():
                 problems.append(f"{name} lacks the rule phrase {phrase!r}")

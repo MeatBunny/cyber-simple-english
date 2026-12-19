@@ -6,6 +6,10 @@ Changes from a review of the size and the scope of the skill text.
 
 - `SKILL.md`: the file no longer holds a copy of the last four tables of `references/cyber-terms.md`. The term table has one source, and the agent reads it before it drafts security text. `evals/check_numbers.py` no longer checks for the copy.
 - Rules for one case: `SKILL.md` and the rule block keep the general rules. The rules that name one tool, one flag, or one document type are now only in the reference files. Examples are the rules for interactive tools, concurrent captures, host headings, flag rationales, shell placeholders, and `with` clusters. `references/use-cases.md` holds the rules for lab guides and runbooks, with a self-check. `references/technical-formatting.md` holds the format rules, and `references/word-swaps.md` holds the rules for verification verbs and prepositions. `SKILL.md` names the file to read for each document type.
+- Scope: the rule block and `SKILL.md` say that the rules are for cybersecurity documentation and training material, and for the chat replies in that work. The rules do not apply to other work unless the user asks for this style. The reply rules no longer cover every chat reply. A format that the user asks for, such as a table or headers, wins over the reply format rule.
+- Strict mode: the words "strict mode" or "compliance" alone no longer select Strict mode. The user names STE or ASD-STE100, or asks for the strict mode or the compliance check of this skill.
+- `SKILL.md` description: each trigger is for text about security, and the sentence about the reply is gone. The description has 948 characters.
+- Modal verbs: the rule block agrees with `SKILL.md`. "May" is only for a permission where the text must match the words of a standard, and Strict mode does not use it. `evals/check_numbers.py` compares the modal rule in the two files.
 
 ## 1.2.0, 2026-12-14
 

@@ -57,11 +57,19 @@ The [Pi runner](run_pi_bench.py) needs a complete set of responses for the selec
 ### Chat replies with Claude Code
 
 ```sh
-python3 evals/run_reply_bench.py --skill current=prompts/system-prompt.md --out "$results/replies"
-python3 evals/run_reply_bench.py --skill current=prompts/system-prompt.md --out "$results/replies" --report-only
+python3 evals/run_reply_bench.py --out "$results/replies"
+python3 evals/run_reply_bench.py --out "$results/replies" --report-only
 ```
 
-The [reply runner](run_reply_bench.py) uses [chat scenarios](reply_scenarios.json). Repeat `--skill label=path` to compare prompts against the same baseline. Check the saved text, `scores.json`, and the summary table. Bullet counts describe formatting. A list alone does not violate the reply rules. The summary uses descriptive text for the rate per 100 words. For the [reply gate](../docs/linting.md#select-a-check), read `visible_total` in each saved score.
+The [reply runner](run_reply_bench.py) uses [chat scenarios](reply_scenarios.json). It compares three conditions, and each condition adds the text that an installation loads.
+
+- `baseline` adds no text.
+- `skill` is Claude Code after the skill loads. It adds the session-start text of the hook, `SKILL.md`, and the term table in the parts that the hook sends.
+- `rules` is Antigravity and OpenCode. It adds the rule block in `rules/AGENTS.md`.
+
+The runner needs Node.js, because it gets the hook text from the hook script. It appends each text to the system prompt of `claude -p`. A real session gets the same text from a hook or from the Skill tool. To compare another text, such as an older rule file, add `--skill label=path`. The runner appends that whole file.
+
+Check the saved text, `scores.json`, and the summary table. The lines after the table name the text of each condition. Bullet counts describe formatting. A list alone does not violate the reply rules. The summary uses descriptive text for the rate per 100 words. For the [reply gate](../docs/linting.md#select-a-check), read `visible_total` in each saved score.
 
 ## Interpret the evidence
 

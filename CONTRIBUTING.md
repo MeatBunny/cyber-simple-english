@@ -43,7 +43,7 @@ python3 tests/agents/fake_model.py --self-test
 
 Each command must exit with status 0. If `evals/check_numbers.py` reports a mismatch, find the affected row above. Compare the copies with the intended text and preserve file-specific instructions. Run the check again after the correction.
 
-For changes to the Pi runner, also run `python3 -m unittest discover -s evals`. These tests run locally without a model account. See the [evaluation guide](evals/README.md) for live runs.
+For changes to a benchmark runner in `evals/`, also run `python3 -m unittest discover -s evals`. These tests run locally with Node.js and without a model account. See the [evaluation guide](evals/README.md) for live runs.
 
 ## Test the agent integrations
 

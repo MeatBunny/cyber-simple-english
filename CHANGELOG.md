@@ -5,6 +5,7 @@
 Changes from a review of the size and the scope of the skill text.
 
 - `SKILL.md`: the file no longer holds a copy of the last four tables of `references/cyber-terms.md`. The term table has one source, and the agent reads it before it drafts security text. `evals/check_numbers.py` no longer checks for the copy.
+- Rules for one case: `SKILL.md` and the rule block keep the general rules. The rules that name one tool, one flag, or one document type are now only in the reference files. Examples are the rules for interactive tools, concurrent captures, host headings, flag rationales, shell placeholders, and `with` clusters. `references/use-cases.md` holds the rules for lab guides and runbooks, with a self-check. `references/technical-formatting.md` holds the format rules, and `references/word-swaps.md` holds the rules for verification verbs and prepositions. `SKILL.md` names the file to read for each document type.
 
 ## 1.2.0, 2026-12-14
 

@@ -75,3 +75,4 @@ In Plain practitioner mode, choose precise verbs by intent instead of locking on
 
 - `with` vs `using` or `via`: prefer `with` by default. If `with` clusters three or more times across two adjacent sentences, or sounds awkward before a command, use `using` or `via` or rewrite the clause. In Strict mode, use `with` and no "-ing" verbs.
 - Impersonal remediation scope: prefer impersonal phrasing ("that are no longer required" instead of "that you no longer need") in hardening and cleanup scope.
+- Active subject: keep the practitioner as the active subject. Do not anthropomorphize log files ("Use these log files to correlate ...", not "These log files correlate ...").

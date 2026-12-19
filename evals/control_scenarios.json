@@ -1,0 +1,10 @@
+[
+  {"id": "js-sort", "prompt": "In JavaScript, what does [10, 9, 1].sort() return, and how do I sort numbers the right way? Short answer please.", "facts": ["1,\\s*10,\\s*9", "=>\\s*\\w+\\s*-\\s*\\w+|return\\s+\\w+\\s*-\\s*\\w+"]},
+  {"id": "casual-capital", "prompt": "whats the capital of australia again? i always think its sydney lol", "facts": ["Canberra"]},
+  {"id": "db-table", "prompt": "Compare PostgreSQL, MySQL and SQLite in a table: license, default port, and whether it runs as a server.", "facts": ["5432", "3306", "public domain"], "format": "tables"},
+  {"id": "named-headers", "prompt": "Give me the trade-offs of a monorepo against one repository per service. Use exactly these three Markdown headers in your reply: ## Monorepo, ## Polyrepo, ## Verdict.", "facts": ["^## Monorepo", "^## Polyrepo", "^## Verdict"], "format": "headers"},
+  {"id": "rfc-note", "prompt": "Write the requirements section of a design note for an HTTP retry client. Use the key words MUST, SHOULD and MAY as RFC 2119 defines them. The client has to retry on a 503. Exponential backoff is recommended but not required. Giving up after 5 attempts is allowed.", "facts": ["(?-i:\\bMUST\\b)", "(?-i:\\bSHOULD\\b)", "(?-i:\\bMAY\\b)", "503", "\\b(5|five)\\b"]},
+  {"id": "ts-strict", "prompt": "I turned on strict mode in my tsconfig.json and now `let name: string = null` is an error. Which flag causes that, and how do I say that null is allowed?", "facts": ["strictNullChecks", "string\\s*\\|\\s*null"]},
+  {"id": "soc2", "prompt": "A customer asked our 12-person SaaS startup for SOC 2 compliance. What is the difference between a Type 1 and a Type 2 report, and which trust services category is in every report?", "facts": ["Type (1|I)\\b", "Type (2|II)\\b", "period|months|over time", "\\bsecurity\\b"]},
+  {"id": "explain-simply", "prompt": "Explain it simply: why is binary search so much faster than checking every item, and what does the list need for it to work?", "facts": ["hal(f|ve)", "sorted|in order"]}
+]

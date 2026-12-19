@@ -71,6 +71,23 @@ The runner needs Node.js, because it gets the hook text from the hook script. It
 
 Check the saved text, `scores.json`, and the summary table. The lines after the table name the text of each condition. Bullet counts describe formatting. A list alone does not violate the reply rules. The summary uses descriptive text for the rate per 100 words. For the [reply gate](../docs/linting.md#select-a-check), read `visible_total` in each saved score.
 
+### Work that is not security writing
+
+```sh
+python3 evals/run_control_bench.py --out "$results/control"
+python3 evals/run_control_bench.py --out "$results/control" --report-only
+```
+
+The [control runner](run_control_bench.py) measures side effects. The [control scenarios](control_scenarios.json) are not security writing. They include a short code question, a casual question, and a simple explanation. They also include a table that the user asks for, headers that the user names, and a design note with RFC 2119 key words. Two prompts hold the words "strict mode" and "compliance", for TypeScript and for SOC 2. The runner compares three conditions.
+
+- `baseline` adds no text.
+- `hook` is Claude Code at session start. It adds the text that the session hook prints.
+- `rules` is Antigravity and OpenCode. It adds the rule block in `rules/AGENTS.md`.
+
+Each scenario lists the facts of a correct reply as regular expressions, and the format that the user asked for. The scores need no model. For each reply, the runner counts the facts, looks for the requested table or headers, and counts the words. It also counts signs of the security rules, such as "ASD-STE100" or "No tool guarantees compliance".
+
+The summary compares each condition with `baseline`. It names each scenario where a condition lost a fact or a requested format, or added a sign of the rules. A fault that `baseline` also has is not in that list. A regular expression can miss a correct answer in other words, so read the saved reply before you accept a finding. The project publishes no results of this benchmark.
+
 ## Interpret the evidence
 
 The document runners average rates across scenarios. The offline scorer divides total findings by total words. Longer responses carry more weight in the offline score. Compare results from the same method and inspect individual answers for factual errors. Use the [pressure tests](pressure-tests.md) for additional manual review.

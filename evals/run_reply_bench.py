@@ -68,6 +68,7 @@ def skill_text():
 
 # label -> (what the text is, how to get it). `claude -p` appends the text to the system prompt.
 ARMS = {
+    "hook": ("Claude Code at session start: the text that the session hook prints", lambda: hook("--skill-pointer")),
     "skill": ("Claude Code after the skill loads: the session-start text of the hook, the file SKILL.md, "
               "and the term table in the parts that the hook sends", skill_text),
     "rules": ("Antigravity and OpenCode: the rule block in rules/AGENTS.md", RULES.read_text),
@@ -108,21 +109,18 @@ def extract_result(stdout):
     return ""
 
 
-def main():
+def parser():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--skill", action="append", default=[], help="label=path, repeatable")
     ap.add_argument("--model", default="claude-sonnet-4-6")
     ap.add_argument("--effort", default="low")
     ap.add_argument("--out", required=True)
     ap.add_argument("--report-only", action="store_true")
-    a = ap.parse_args()
+    return ap
+
+
+def replies(scen, conds, a):
+    """Each saved reply as (scenario, condition, text). Without --report-only, a missing reply comes from the model."""
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    conds, what = conditions("skill", "rules")
-    for item in a.skill:
-        label, path = item.split("=", 1)
-        conds[label], what[label] = pathlib.Path(path).read_text(), f"the whole file {path}"
-    scen = json.loads((HERE / "reply_scenarios.json").read_text())
-    rows = []
     for s in scen:
         for cond, system in conds.items():
             f = out / f"{cond}__{s['id']}.txt"
@@ -138,9 +136,23 @@ def main():
             if "session limit" in text or "Not logged in" in text:
                 print(f"SKIP {f.name}: harness message, not a reply", file=sys.stderr)
                 continue
-            sc = score(text); sc.update(cond=cond, id=s["id"]); rows.append(sc)
-            print(f"{cond:9} {s['id']:12} sent={sc['sentences']:2} em={sc['em_dash']} bold={sc['bold_spans']} hdr={sc['headers']} bul={sc['bullets']} words={sc['words']}", flush=True)
-    (out / "scores.json").write_text(json.dumps(rows, indent=1))
+            yield s, cond, text
+
+
+def main():
+    ap = parser()
+    ap.add_argument("--skill", action="append", default=[], help="label=path, repeatable")
+    a = ap.parse_args()
+    conds, what = conditions("skill", "rules")
+    for item in a.skill:
+        label, path = item.split("=", 1)
+        conds[label], what[label] = pathlib.Path(path).read_text(), f"the whole file {path}"
+    scen = json.loads((HERE / "reply_scenarios.json").read_text())
+    rows = []
+    for s, cond, text in replies(scen, conds, a):
+        sc = score(text); sc.update(cond=cond, id=s["id"]); rows.append(sc)
+        print(f"{cond:9} {s['id']:12} sent={sc['sentences']:2} em={sc['em_dash']} bold={sc['bold_spans']} hdr={sc['headers']} bul={sc['bullets']} words={sc['words']}", flush=True)
+    (pathlib.Path(a.out) / "scores.json").write_text(json.dumps(rows, indent=1))
     print()
     print("| condition | n | words | sentences | em-dash | bold | headers | bullets | openers | linter viol/100w |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")

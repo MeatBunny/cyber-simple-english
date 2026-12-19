@@ -23,7 +23,7 @@
   "interface": {
     "displayName": "Cyber Simple English",
     "shortDescription": "Write clear cybersecurity documentation and training material.",
-    "longDescription": "Load clear-writing rules automatically for cybersecurity documentation, training content, runbooks, and internal incident notes. Built on the writing rules of ASD-STE100.",
+    "longDescription": "Write cybersecurity documentation, training content, runbooks, and internal incident notes with clear-writing rules that load with the skill. Built on the writing rules of ASD-STE100.",
     "developerName": "meatbunny",
     "category": "Productivity",
     "capabilities": [

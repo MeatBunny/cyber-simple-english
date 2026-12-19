@@ -4,15 +4,15 @@
 
 Install your agent first. Choose one path below. A skill supplies instructions on request. A hook runs automatically on an event such as a session start or a file edit.
 
-| Agent | Skill | Automatic rules | Security terms | Markdown check | Reply check |
+| Agent | Skill | At session start | Security terms | Markdown check | Reply check |
 |---|---|---|---|---|---|
-| [Claude Code](#claude-code) | Included | Session start | On skill load | Yes | Yes |
-| [OpenAI Codex](#openai-codex) | Included | Trusted hook | File path in context | No | No |
-| [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
-| [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
-| [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | No | Skill reference | No | No |
-| [OpenCode](#opencode) | Optional | Instructions | Skill reference | Optional | No |
-| [Google Antigravity](#google-antigravity) | Included | Always on | Conditional rule | No | No |
+| [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | Yes | Yes |
+| [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | No | No |
+| [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
+| [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
+| [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
+| [OpenCode](#opencode) | Optional | Rules from instructions | Skill reference | Optional | No |
+| [Google Antigravity](#google-antigravity) | Included | Rules, always on | Conditional rule | No | No |
 
 The table describes the integrations in this repository. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) start each agent in the table and check what reaches the model. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
 
@@ -28,7 +28,7 @@ claude plugin install cyber-simple-english@cyber-simple-english
 The plugin includes these components.
 
 - The skill
-- A hook that loads the rules in each session
+- A hook that tells each session that the skill is installed. The agent loads the skill for security text, and the rules load with the skill.
 - A hook that adds the term table to the skill
 - A check of each Markdown file that the agent writes or edits
 - A check of each reply
@@ -55,7 +55,7 @@ codex plugin marketplace add MeatBunny/cyber-simple-english
 codex plugin add cyber-simple-english@cyber-simple-english
 ```
 
-The plugin installs the skill and a hook that loads the rules in each session.
+The plugin installs the skill and a hook. The hook tells each session where the skill is. The agent reads the skill for security text, and the rules load with the skill.
 
 Codex does not run the hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review the command in `/hooks` and press **t** to trust it. If you do not trust the hook, `codex exec` skips it and shows no warning. The hook runs in the Codex CLI too, not only in the desktop app. The agent tests show this with `codex exec`.
 

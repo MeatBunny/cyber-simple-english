@@ -6,45 +6,23 @@ const path = require('node:path');
 const test = require('node:test');
 
 const {
-  FALLBACK_CONTEXT,
   MAX_CHARS,
-  buildContext,
   CYBER_PARTS,
-  SKILL_FILE,
-  SKILL_POINTER,
-  SKILL_TOOL,
   cyberEvent,
   cyberPart,
   cyberParts,
-  cyberPointer,
-  promptCandidates,
   readFirstFile,
-  stripFrontmatter,
+  sessionText,
 } = require('./cyber-simple-english-activate');
 
 const SCRIPT = path.join(__dirname, 'cyber-simple-english-activate.js');
-const REPO_PROMPT = path.join(__dirname, '..', '..', 'prompts', 'system-prompt.md');
+const SKILL_DIR = path.resolve(__dirname, '..', '..', 'skills', 'cyber-simple-english');
+// The session text goes into each session of each project. Codex cuts hook output at about 2,500 tokens.
+const MAX_START_CHARS = 700;
 
-function tmpRoot(promptText) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-hook-'));
-  fs.mkdirSync(path.join(root, 'prompts'));
-  if (promptText !== undefined) {
-    fs.writeFileSync(path.join(root, 'prompts', 'system-prompt.md'), promptText);
-  }
-  return root;
+function runHook(args, env) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '', ...env }, encoding: 'utf8' });
 }
-
-function runHook(env) {
-  return spawnSync(process.execPath, [SCRIPT], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '', ...env }, encoding: 'utf8' });
-}
-
-test('prefers the prompt under the plugin root', () => {
-  assert.equal(promptCandidates('/plugin', '/plugin/src/hooks')[0], '/plugin/prompts/system-prompt.md');
-});
-
-test('falls back to the repository layout without a plugin root', () => {
-  assert.equal(promptCandidates(undefined, '/repo/src/hooks')[0], '/repo/prompts/system-prompt.md');
-});
 
 test('skips an unreadable candidate and reads the next one', (t) => {
   if (process.getuid && process.getuid() === 0) {
@@ -74,47 +52,25 @@ test('returns an empty string when every candidate fails', () => {
   assert.equal(readFirstFile(['/nonexistent/a.md', '/nonexistent/b.md']), '');
 });
 
-test('removes YAML frontmatter with LF or CRLF line endings', () => {
-  assert.equal(stripFrontmatter('---\nname: x\n---\nBody'), 'Body');
-  assert.equal(stripFrontmatter('---\r\nname: x\r\n---\r\nBody'), 'Body');
+test('the session text is short and holds no rule block', () => {
+  for (const text of [sessionText(true), sessionText(false, undefined, __dirname)]) {
+    assert.ok(text.length > 0 && text.length <= MAX_START_CHARS, `${text.length} > ${MAX_START_CHARS}`);
+    assert.ok(text.startsWith('The cyber-simple-english skill is installed.'), text);
+    assert.ok(text.includes('The rules do not apply to other work unless the user asks for this style.'), text);
+    assert.ok(!text.includes('Modals:') && !/[A-Z]{4,} [A-Z]{4,}/.test(text) && !text.includes('\n'), text);
+  }
 });
 
-test('uses the fallback ruleset when there is no prompt text', () => {
-  assert.equal(buildContext(''), FALLBACK_CONTEXT);
-});
-
-test('the shipped prompt fits under the Claude Code stdout cap', () => {
-  const out = buildContext(fs.readFileSync(REPO_PROMPT, 'utf8'));
-  assert.ok(out.length <= MAX_CHARS, `${out.length} > ${MAX_CHARS}`);
-  assert.ok(out.includes('THE REPLY'));
-  assert.ok(!out.includes('Standalone system prompt'), 'the page title leaked');
-  assert.ok(!out.includes('Word-budget'), 'the word-budget section leaked');
-  assert.ok(!out.includes('paste this block'), 'the packaging paragraph leaked');
-  assert.ok(out.startsWith('CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY'));
-});
-
-test('names the absolute path of the cyber term table, inside the cap', () => {
-  const pointer = cyberPointer(undefined, __dirname);
-  const file = path.resolve(__dirname, '..', '..', 'skills', 'cyber-simple-english', 'references', 'cyber-terms.md');
-  assert.ok(pointer.includes(file), pointer);
-  const out = buildContext(fs.readFileSync(REPO_PROMPT, 'utf8'), pointer);
-  assert.ok(out.endsWith(pointer) && out.length <= MAX_CHARS, `${out.length}`);
-  assert.equal(cyberPointer('/nonexistent', '/nonexistent/a/b'), '');
-});
-
-test('the Claude Code session hook points to the skill, inside the cap', () => {
-  const out = buildContext(fs.readFileSync(REPO_PROMPT, 'utf8'), SKILL_POINTER);
-  assert.ok(out.endsWith(SKILL_POINTER) && out.length <= MAX_CHARS, `${out.length}`);
+test('Claude Code gets the Skill tool and Codex gets the absolute path of the skill', () => {
+  const claude = runHook(['--skill-pointer']);
+  const codex = runHook([]);
+  assert.equal(claude.status, 0);
+  assert.equal(codex.status, 0);
+  assert.ok(claude.stdout.includes('it loads the skill with the Skill tool') && !claude.stdout.includes(SKILL_DIR), claude.stdout);
+  assert.ok(codex.stdout.includes(`it reads two files in ${SKILL_DIR}: SKILL.md, then references/cyber-terms.md.`), codex.stdout);
+  assert.ok(!codex.stdout.includes('Skill tool'), codex.stdout);
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).hooks;
   assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.command.split('.js" ')[1]), ['--skill-pointer']);
-});
-
-test('Claude Code gets the Skill tool line and Codex gets the file line', () => {
-  for (const [args, own, other] of [[['--skill-pointer'], SKILL_TOOL, SKILL_FILE], [[], SKILL_FILE, SKILL_TOOL]]) {
-    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '' }, encoding: 'utf8' });
-    assert.equal(r.status, 0);
-    assert.ok(r.stdout.includes(own) && !r.stdout.includes(other), r.stdout.slice(0, 300));
-  }
 });
 
 test('the Codex hook runs for each SessionStart source', () => {
@@ -193,34 +149,24 @@ test('the OpenCode plugin checks a Markdown file after a write or an edit', asyn
   assert.deepEqual(run('write', { path: 'runbook.md' }, 'error'), [{ type: 'text', text: 'ok' }]);
 });
 
-test('an oversized prompt falls back instead of getting cut mid-sentence', () => {
-  const out = buildContext('x'.repeat(MAX_CHARS + 1));
-  assert.equal(out, FALLBACK_CONTEXT);
-});
-
-test('main() reads the prompt from CLAUDE_PLUGIN_ROOT', () => {
-  const root = tmpRoot('CLAUDE-COPY');
-  const r = runHook({ CLAUDE_PLUGIN_ROOT: root });
+test('main() finds the skill under PLUGIN_ROOT (Codex)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-hook-'));
+  const dir = path.join(root, 'skills', 'cyber-simple-english');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), 'x');
+  const r = runHook([], { PLUGIN_ROOT: root });
   assert.equal(r.status, 0);
-  assert.ok(r.stdout.includes('CLAUDE-COPY'));
+  assert.ok(r.stdout.includes(`it reads two files in ${dir}:`), r.stdout);
 });
 
-test('main() reads the prompt from PLUGIN_ROOT (Codex)', () => {
-  const root = tmpRoot('CODEX-COPY');
-  const r = runHook({ PLUGIN_ROOT: root });
-  assert.equal(r.status, 0);
-  assert.ok(r.stdout.includes('CODEX-COPY'));
-});
-
-test('main() exits 0 with the fallback when no candidate exists', () => {
-  // Copy the script somewhere with no prompts/ nearby, so the repository
+test('main() prints nothing for Codex when no candidate holds the skill', () => {
+  // Copy the script somewhere with no skills/ nearby, so the repository
   // layout cannot rescue it, then point the plugin root at an empty tree.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-main-'));
   const script = path.join(dir, 'a', 'b', 'hook.js');
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.copyFileSync(SCRIPT, script);
-  const root = tmpRoot(undefined);
-  const r = spawnSync(process.execPath, [script], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: root }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [script], { env: { ...process.env, PLUGIN_ROOT: fs.mkdtempSync(path.join(os.tmpdir(), 'cse-hook-')), CLAUDE_PLUGIN_ROOT: '' }, encoding: 'utf8' });
   assert.equal(r.status, 0);
-  assert.equal(r.stdout, FALLBACK_CONTEXT);
+  assert.equal(r.stdout, '');
 });

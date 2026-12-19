@@ -1,5 +1,5 @@
 {
-  "description": "Load Cyber Simple English rules automatically for each Codex session.",
+  "description": "Tell each Codex session where the Cyber Simple English skill is and when to read it.",
   "hooks": {
     "SessionStart": [
       {
@@ -9,8 +9,7 @@
             "type": "command",
             "command": "if [ -n \"${PLUGIN_ROOT}\" ]; then node \"${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\"; fi",
             "timeout": 5,
-            "statusMessage": "Loading Cyber Simple English...",
-            "additionalContextLimit": 0
+            "statusMessage": "Loading Cyber Simple English..."
           }
         ]
       }

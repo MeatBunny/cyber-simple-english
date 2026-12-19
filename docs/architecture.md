@@ -8,7 +8,7 @@ The agent writes the text. The [skill](../skills/cyber-simple-english/SKILL.md) 
 Session start                         User request
       |                                    |
       v                                    v
-Rules from a hook or instructions    Skill and references
+Hook text or instructions            Skill and references
       |                                    |
       +---------------> Agent <------------+
                           |
@@ -23,12 +23,10 @@ Rules from a hook or instructions    Skill and references
 
 ## How the rules load
 
-The [Claude Code](../.claude-plugin/plugin.json) and [Codex](../.codex-plugin/hooks.json) hooks run the [Node script](../src/hooks/cyber-simple-english-activate.js). It looks for the [system prompt](../prompts/system-prompt.md) under the plugin root, then checks paths relative to the script. It extracts the rule block and adds instructions for finding the skill.
+At session start, the [Claude Code](../.claude-plugin/plugin.json) and [Codex](../.codex-plugin/hooks.json) hooks run the [Node script](../src/hooks/cyber-simple-english-activate.js). The script prints a short text of 400 to 500 characters and no rules. The text says that the skill is installed and that its rules are for cybersecurity documentation and training material. It also says that the agent loads the skill before it writes, rewrites, or checks security text. The rules arrive only when the skill loads.
 
-If the prompt is missing or the result exceeds 9,500 characters, the script returns a short fallback. It writes a warning to standard error for an oversized result. The limit keeps the output below the Claude Code cap.
-
-- Claude Code requests the skill through the Skill tool or a slash command. The hooks send the term table in sections on `PostToolUse` or `UserPromptExpansion`. Each event has four part requests. An unused part returns no text.
-- If the script finds the term table, it gives Codex the absolute path. The agent reads the file for security text. The hook runs on startup, resume, clear, compaction, and fork after trust approval.
+- Claude Code loads the skill through the Skill tool or a slash command. The hooks then send the term table in sections on `PostToolUse` or `UserPromptExpansion`. Each event has four part requests. An unused part returns no text. Each part stays below the Claude Code cap of 10,000 characters for the output of one hook.
+- The Codex text gives the absolute path of the skill directory. For security text, the agent reads `SKILL.md` and the term table in that directory. If the script does not find the skill, it prints nothing. The hook runs on startup, resume, clear, compaction, and fork after trust approval.
 - Antigravity loads [the general rules](../rules/AGENTS.md) automatically and selects [the term table](../rules/cyber-terms.md) by task.
 - OpenCode reads the configured instructions. Its [plugin](../src/opencode/index.js) runs the file check after a write or an edit.
 - With a skill-only installation, the agent reads the references on demand. The installation includes no event hooks.

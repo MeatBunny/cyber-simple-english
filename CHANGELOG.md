@@ -10,6 +10,8 @@ Changes from a review of the size and the scope of the skill text.
 - Strict mode: the words "strict mode" or "compliance" alone no longer select Strict mode. The user names STE or ASD-STE100, or asks for the strict mode or the compliance check of this skill.
 - `SKILL.md` description: each trigger is for text about security, and the sentence about the reply is gone. The description has 948 characters.
 - Modal verbs: the rule block agrees with `SKILL.md`. "May" is only for a permission where the text must match the words of a standard, and Strict mode does not use it. `evals/check_numbers.py` compares the modal rule in the two files.
+- Session start in Claude Code and Codex: the hook no longer sends the rule block into each session of each project. It sends a short text of 400 to 500 characters. The text says that the skill is installed and that its rules are for cybersecurity documentation and training material. It also says that the agent loads the skill before it writes, rewrites, or checks security text. The rules arrive with the skill. The hook no longer reads `prompts/system-prompt.md`, and it has no fallback rule set.
+- Codex: `.codex-plugin/hooks.json` no longer sets `additionalContextLimit` to 0. The short text is far below the default limit of about 2,500 tokens. The hook definition changed, so Codex skips the hook until you review and trust it again.
 
 ## 1.2.0, 2026-12-14
 

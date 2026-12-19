@@ -8,20 +8,20 @@ First check whether your installation includes a session hook. A ZIP or skills C
 
 | Symptom | Check and recovery |
 |---|---|
-| Claude Code loads no rules | Check the plugin list and run `node --version` in the environment that starts the agent. Enable the plugin, then start a new session. |
+| Claude Code does not load the skill | Check the plugin list and run `node --version` in the environment that starts the agent. Enable the plugin, then start a new session. The rules load with the skill, not at session start. |
 | Codex skips the hook | Open `/hooks` in an interactive session. Review the command before you grant trust. Check the status before you use `codex exec`. |
 | Gemini CLI, Copilot CLI, or Goose cannot find the skill | Run the [skills installer](agent-integrations.md#gemini-cli-github-copilot-cli-goose) for the missing target. Look for the skill in that agent's skill list. |
 | OpenCode loads only the general rules | Check the `instructions` entry. Install the skill separately for the security terms and reference files. |
 | Antigravity shows no term table on startup | The rule loads for security text. Check that both rules are present and request a security rewrite. |
 | Claude Code cannot find the output style | Use the [full style name](agent-integrations.md#claude-code) in the configuration. Check the selected style in `/config`. |
 
-After the change, repeat the [rewrite test](agent-integrations.md#test-the-rewrite). To isolate a missing or short rule block, run the activation script from the repository root.
+After the change, repeat the [rewrite test](agent-integrations.md#test-the-rewrite). To see the text that the session hook sends, run the activation script from the repository root.
 
 ```sh
 node src/hooks/cyber-simple-english-activate.js --skill-pointer
 ```
 
-Look for the activation line and the document and reply rules. The fallback has the same opening line. If the rules are missing, check that the plugin contains a readable `prompts/system-prompt.md`. If the script reports an oversized result, check the [payload limit](architecture.md#how-the-rules-load). Restore the complete plugin and repeat the test.
+The text starts with "The cyber-simple-english skill is installed." It holds no rules, because [the rules load with the skill](architecture.md#how-the-rules-load). Without `--skill-pointer`, the script prints the Codex text, which names the skill directory. If that output is empty, the script did not find `skills/cyber-simple-english/SKILL.md`. Restore the complete plugin and repeat the test.
 
 ## No file feedback
 

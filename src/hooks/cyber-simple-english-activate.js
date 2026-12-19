@@ -3,14 +3,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// SessionStart hook of the Claude Code and Codex plugins. In Claude Code, it
-// also sends the term table when the skill loads (see "--cyber" below).
+// SessionStart hook of the Claude Code and Codex plugins. It says that the skill
+// is installed and when the agent loads it. The rules arrive with the skill. In
+// Claude Code, the hook also sends the term table when the skill loads (see
+// "--cyber" below).
 //
-// Codex: `additionalContextLimit: 0` in .codex-plugin/hooks.json means no limit;
-// the default cuts a hook output at about 2,500 tokens. Codex skips a hook that
-// the user did not trust, with no warning. An unattended run with no interactive
-// start needs `codex exec --dangerously-bypass-hook-trust`. A change to the hook
-// needs a new trust review.
+// Codex skips a hook that the user did not trust, with no warning. An unattended
+// run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
+// A change to the hook needs a new trust review.
 // Antigravity gets the rules from rules/ and has no file check: its PostToolUse
 // hook cannot return text to the model.
 //
@@ -18,16 +18,7 @@ const path = require('node:path');
 // written to a file and replaced by a preview, which defeats the hook.
 const MAX_CHARS = 9500;
 
-const FALLBACK_CONTEXT = `CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY
-
-Apply these writing rules, built on ASD-STE100, to cybersecurity documentation, training material, and runbooks. Use short sentences, active voice, one term for one meaning, and conditions before commands. Do not change code, identifiers, commands, or quoted errors.`;
-
-const SKILL_FILE = 'The full skill, with the rule catalog and the check mode, is at skills/cyber-simple-english/SKILL.md in this plugin. Read it for a compliance check or for strict mode.';
-const SKILL_TOOL = 'The full skill, with the rule catalog and the check mode, is the cyber-simple-english skill. Load it with the Skill tool for a compliance check or for strict mode.';
-
-function header(skill) {
-  return `CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY\n\nFollow these writing rules without waiting for the user to name the skill. ${skill}\n`;
-}
+const ABOUT = 'The cyber-simple-english skill is installed. It holds the writing rules for cybersecurity documentation and training material, and for the chat replies in that work. The rules do not apply to other work unless the user asks for this style.';
 
 function candidates(pluginRoot, hookDirectory, relative) {
   const roots = [];
@@ -38,18 +29,20 @@ function candidates(pluginRoot, hookDirectory, relative) {
   return roots.map((root) => path.join(root, ...relative));
 }
 
-// The model cannot resolve a path "in this plugin", so the hook names the
-// absolute path of the cyber term table when the file exists.
-function cyberPointer(pluginRoot, hookDirectory) {
-  const relative = ['skills', 'cyber-simple-english', 'references', 'cyber-terms.md'];
-  const found = candidates(pluginRoot, hookDirectory, relative).find((file) => fs.existsSync(file));
+// The text goes into each session of each project, so it stays short. Claude
+// Code loads the skill with the Skill tool and gets the term table from the
+// "--cyber" commands. Codex has neither, and its model cannot resolve a path "in
+// this plugin", so it gets the absolute path of the skill directory.
+function sessionText(claude, pluginRoot, hookDirectory) {
+  if (claude) {
+    return `${ABOUT} Before the agent writes, rewrites, or checks security text, it loads the skill with the Skill tool. When the skill loads, the agent also gets the cybersecurity term table.`;
+  }
+  const found = candidates(pluginRoot, hookDirectory, ['skills', 'cyber-simple-english']).find((dir) => fs.existsSync(path.join(dir, 'SKILL.md')));
   if (!found) {
     return '';
   }
-  return `\n\nCYBERSECURITY TEXT. Before you write or check security text, read ${path.resolve(found)}. It names the security terms to keep, the rulings for terms with two senses, the jargon to replace, and when to define a term.`;
+  return `${ABOUT} Before the agent writes, rewrites, or checks security text, it reads two files in ${path.resolve(found)}: SKILL.md, then references/cyber-terms.md.`;
 }
-
-const SKILL_POINTER = '\n\nCYBERSECURITY TEXT. Before you write or check security text, load the cyber-simple-english skill with the Skill tool. When the skill loads, you get the cyber term table. It names the security terms to keep, the rulings for terms with two senses, the jargon to replace, and when to define a term.';
 
 // Claude Code does not let the model read a file inside an installed plugin
 // without a permission prompt, and it denies the read in an unattended run. So
@@ -100,10 +93,6 @@ function cyberEvent(input, part) {
   return '';
 }
 
-function promptCandidates(pluginRoot, hookDirectory) {
-  return candidates(pluginRoot, hookDirectory, ['prompts', 'system-prompt.md']);
-}
-
 function readFirstFile(list) {
   for (const candidate of list) {
     try {
@@ -115,36 +104,6 @@ function readFirstFile(list) {
   return '';
 }
 
-function stripFrontmatter(content) {
-  return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
-}
-
-// prompts/system-prompt.md is a page for people: a title, a paragraph that says
-// where to paste the block, the rule block between two "---" lines, then a
-// word-budget variant. The model gets the fenced block only.
-function ruleBlock(content) {
-  const fence = /^---[ \t]*\r?$/m;
-  const first = content.search(fence);
-  if (first === -1) {
-    return content;
-  }
-  const rest = content.slice(first).replace(fence, '');
-  const second = rest.search(fence);
-  return second === -1 ? rest : rest.slice(0, second);
-}
-
-function buildContext(promptText, pointer = '', skill = SKILL_FILE) {
-  if (!promptText) {
-    return FALLBACK_CONTEXT;
-  }
-  const out = header(skill) + ruleBlock(stripFrontmatter(promptText)).trim() + pointer;
-  if (out.length > MAX_CHARS) {
-    process.stderr.write(`cyber-simple-english hook: payload is ${out.length} characters, over the ${MAX_CHARS} cap; sending the fallback ruleset\n`);
-    return FALLBACK_CONTEXT;
-  }
-  return out;
-}
-
 function main() {
   const pluginRoot = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT;
   const args = process.argv.slice(2);
@@ -153,10 +112,7 @@ function main() {
     process.stdout.write(cyberEvent(readFirstFile([0]), cyberPart(pluginRoot, __dirname, Number(args[1]))));
     return;
   }
-  // Claude Code gets the table from the skill. Codex has no "--cyber" commands, so it gets the path of the table.
-  const claude = args.includes('--skill-pointer');
-  const pointer = claude ? SKILL_POINTER : cyberPointer(pluginRoot, __dirname);
-  process.stdout.write(buildContext(readFirstFile(promptCandidates(pluginRoot, __dirname)), pointer, claude ? SKILL_TOOL : SKILL_FILE));
+  process.stdout.write(sessionText(args.includes('--skill-pointer'), pluginRoot, __dirname));
 }
 
 if (require.main === module) {
@@ -164,19 +120,11 @@ if (require.main === module) {
 }
 
 module.exports = {
-  FALLBACK_CONTEXT,
   MAX_CHARS,
   CYBER_PARTS,
-  SKILL_FILE,
-  SKILL_POINTER,
-  SKILL_TOOL,
-  buildContext,
   cyberEvent,
   cyberPart,
   cyberParts,
-  cyberPointer,
-  promptCandidates,
   readFirstFile,
-  ruleBlock,
-  stripFrontmatter,
+  sessionText,
 };

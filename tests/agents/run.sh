@@ -54,6 +54,9 @@ check() {
   echo "$result $name" | tee -a "$results/assertions.txt"
 }
 has() { grep -qF -- "$1" "$2"; }
+not() { ! "$@"; }
+# One sentence of the rule block. The skill and the term table do not hold it.
+rule_block="Two registers, each with its own rules."
 
 # True when a request carries the text in the message that returns a tool result (an
 # Anthropic tool_result block or an OpenAI tool message) or in a message after it.
@@ -273,8 +276,9 @@ import json, sys
 init = next(e for e in map(json.loads, open(sys.argv[1])) if e.get("type") == "system" and e.get("subtype") == "init")
 names = [p.get("name") for p in init.get("plugins", [])]
 sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") else 1)' "$results/output.jsonl"
-    check "the SessionStart rule block reached the model" \
-      in_request system "CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY" "Modals: can, will, must."
+    check "the SessionStart text reached the model" \
+      in_request system "The cyber-simple-english skill is installed." "it loads the skill with the Skill tool"
+    check "no request carries the rule block" not in_request any "$rule_block"
     check "the skill is listed in a request" has "cyber-simple-english:cyber-simple-english" "$log"
     check "the Stop hook message is in the output" has "cyber-simple-english reply check" "$results/output.jsonl"
     ;;
@@ -283,8 +287,9 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the rules reached the system prompt" in_request system "Modals: can, will, must."
     ;;
   codex)
-    check "the SessionStart rule block reached the model as developer context" \
-      in_request developer "CYBER SIMPLE ENGLISH SKILL ACTIVE AUTOMATICALLY" "Modals: can, will, must."
+    check "the SessionStart text reached the model as developer context" \
+      in_request developer "The cyber-simple-english skill is installed." "/skills/cyber-simple-english: SKILL.md, then references/cyber-terms.md."
+    check "no request carries the rule block" not in_request any "$rule_block"
     # Codex lists a skill by its name and the path of its SKILL.md, with no description.
     check "the skill is listed in a request" \
       in_request developer "- cyber-simple-english:cyber-simple-english: (file: " "/skills/cyber-simple-english/SKILL.md)"

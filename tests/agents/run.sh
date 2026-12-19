@@ -18,7 +18,7 @@ url=http://127.0.0.1:$port
 log=$results/requests.jsonl
 prompt="Write a short note to out.md in the current directory."
 # The first words of the skill's description: a skill listing carries them, the rule block does not.
-skill_desc="Write or rewrite cybersecurity documentation and training material"
+skill_desc="Writes or rewrites cybersecurity documentation and training material"
 
 [ "$(id -u)" = 0 ] || { echo "run.sh runs as root" >&2; exit 2; }
 node=$(command -v node) || { echo "run.sh needs Node.js on root's PATH" >&2; exit 2; }

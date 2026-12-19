@@ -25,7 +25,7 @@ For a new row in the term table, record these items in the pull request:
 |---|---|
 | Session rules | [System prompt](prompts/system-prompt.md), [agent rules](rules/AGENTS.md), [output style](output-styles/cyber-simple-english.md). Keep the extra instruction at the end of the agent rules. |
 | Reply rules | Update the session rules and the reply section of [SKILL.md](skills/cyber-simple-english/SKILL.md). |
-| Term table | Copy the [skill reference](skills/cyber-simple-english/references/cyber-terms.md) into [the conditional rule](rules/cyber-terms.md). Keep its front matter. Copy the last four tables into the skill. |
+| Term table | Copy the [skill reference](skills/cyber-simple-english/references/cyber-terms.md) into [the conditional rule](rules/cyber-terms.md). Keep its front matter. |
 | Version | Update the skill, [Claude plugin](.claude-plugin/plugin.json), [Claude marketplace](.claude-plugin/marketplace.json), [Codex plugin](.codex-plugin/plugin.json), and [Antigravity plugin](.antigravity-plugin/plugin.json). |
 
 ## Check a change

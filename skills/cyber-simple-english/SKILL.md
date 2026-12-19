@@ -43,7 +43,7 @@ When asked to write or rewrite documentation, apply these rules to the prose:
 11. Use formatting only where it carries structure. No bold lead-ins, no bold as emphasis, no emoji, no heading over two sentences. Bold has one permitted use in a document: the label of a button, a menu item, or a key in a step, written as the tool shows it: "Click **Isolate host**." Put a message from a window in quotation marks, not in code font. Use a vertical list for parallel items or steps: colon on the lead-in, uppercase start, one instruction per item. Indent sub-bullets (`   - `) and fenced code blocks inside a numbered step by three spaces.
 12. Warnings: command or condition first, then the risk. "Do not isolate a domain controller. Isolation stops the logins of the full domain."
 
-Use American spelling. `references/word-swaps.md` maps the overused words to plain ones. Before you draft security text, read `references/cyber-terms.md` in full. If the term table is already in your context, do not read the file again. It names the security terms to keep, the abbreviations, and when to define a term. The rulings for terms with two senses and the words to replace are in the four tables below, after the example. Apply them to every security text. For a lab guide, an error message, a runbook, an incident report, release notes, a commit message, or UI copy, read `references/use-cases.md` first. It names the mode and the pattern for each.
+Use American spelling. `references/word-swaps.md` maps the overused words to plain ones. Before you draft security text, read `references/cyber-terms.md` in full. If the term table is already in your context, do not read the file again. It names the security terms to keep, the abbreviations, and when to define a term. It also holds the rulings for terms with two senses and the words to replace. Apply them to every security text. For a lab guide, an error message, a runbook, an incident report, release notes, a commit message, or UI copy, read `references/use-cases.md` first. It names the mode and the pattern for each.
 
 Before (AI output):
 
@@ -57,118 +57,6 @@ After (procedural, headed, numbered):
 > 2. Confirm that the status stays `Running`.
 > 3. If the service stops again, inspect the Windows Event Log to identify the cause.
 > 4. If an unauthorized user stopped the agent, escalate the incident to IR. The stop is possibly a sign of tampering.
-
-## Terms to constrain
-
-Each term below has two senses, or a near-synonym that means a different thing. The linter cannot see the sense, so it does not flag these terms. You must apply the ruling.
-
-| Term | Ruling |
-|---|---|
-| event, alert, incident | Three different things. Do not use one word for another. |
-| alert (verb) | In Strict mode, alert is a noun ("a rule raises an alert"). In Practitioner Plain mode, "alert on" is permitted for detection rules. A person "tells" a person. |
-| attacker, threat actor, adversary | Use one of these words for the same person or group in a document. Use attacker by default. Use threat actor for a tracked group. Use adversary for the simulated attacker in an exercise. |
-| vulnerability, weakness | A vulnerability is one fault in one product (a CVE). A weakness is a type of fault (a CWE). Do not write flaw, hole, or bug for one of them. A bug is a fault that has no security effect. Do not use vulnerability for intended behavior. |
-| threat, vulnerability, risk | A threat is the possible cause of harm. A vulnerability is the fault. A risk is the likelihood and the effect together. Do not use one word for another. |
-| incident, breach | A breach is a proven exposure of data, and the word has legal effects. Do not use it for other incidents. |
-| severity, priority | Severity is the amount of harm. Priority is the order of work. Do not use one word for the other. |
-| authentication, authorization | Authentication proves who the user is. Authorization decides what the user can do. Do not write "auth". |
-| cryptography, cryptocurrency | Do not write "crypto". Write the full word. |
-| cleartext, plaintext | Cleartext is data that is not encrypted. Plaintext is the input to an encryption function. Use cleartext for a password that a system stores or sends with no encryption. |
-| unvalidated, invalidated | Unvalidated input was not examined. Invalidated input was examined and rejected. An invalidated session is a session that the system ended. |
-| unauthenticated, unprivileged | An unauthenticated user did not log in. An unprivileged user logged in and has no special permissions. Do not use one word for the other. |
-| high-privilege, low-privilege | The words are permitted. Where you can, name the role or the permission at the first use: "a member of `Domain Admins`". |
-| insecure, unsecured | The words are permitted. Where you can, name the missing control: "the bucket has no access policy". Do not write "unsecure". |
-| runbook, playbook | Use the name that the team uses, and keep it. With no team rule, a runbook holds the steps for one task and a playbook holds the plan for one type of incident. |
-| allowlist, blocklist | Use this pair. If a tool shows the label denylist or "allowed list", keep that label. |
-| isolate, quarantine | You isolate a host: you remove its network access. You quarantine a file or a message: you move it to a place where it cannot run. |
-| escalate | One meaning: pass an alert or an incident to a higher tier. Name the recipient: "Escalate the incident to Tier 2." For an attacker, use the noun "privilege escalation", or write "got administrator permissions". |
-| exploit (verb) | The object is a vulnerability, and the sentence names the effect: "The attacker exploited CVE-2024-3094 to run commands." In other senses, write "use". |
-| exfiltrate | Keep the verb, because no plain verb holds the full meaning. Name the data and the destination. For a lay reader, write "copied the customer table out of the network to a server that the attacker controls". |
-| compromise | Name the item that was compromised. If the source gives the method, name the method. Do not use the word for an agreement between two positions. |
-| contain | In a step, name the action: "Isolate the host", "Disable the account", "Block the domain". Containment is the name of the phase. |
-| detect | A tool or a rule detects. A person finds. |
-| hunt (verb) | "Threat hunting" is the technical noun. In Practitioner Plain mode, "hunt for" is permitted. In Strict or Learner mode, write "search for". |
-| pivot | The attacker sense only: "The attacker pivoted from the web server to the database server." The verb "pivot" and the noun "lateral movement" name the same action. For an analyst, write "search for other records with the same value". For a change of plan, write "change". The word is also permitted in the term "pivot table". |
-| sinkhole (verb) | Write "redirect the domain to the sinkhole". |
-| payload | Permitted in the attack sense and for L4 packet payloads (`UDP payload`, `TCP payload`, `ICMP payload`). For HTTP bodies, write "request body" or "response body". |
-| endpoint | A device with an agent on it, or a URL of an API. Use one sense in a document. Write "device" or "API endpoint" for the other. |
-| hacker, hack | Write attacker and attack. The words are permitted in a name ("Certified Ethical Hacker", "hackathon"). |
-| zero trust | Permitted as the name of the architecture only. Do not use it as a claim about a product. |
-| next-generation | Permitted in the term "next-generation firewall" only. |
-| security posture | Name the state that you can measure: the patch level, the open findings, the configuration. The words are permitted in a product category name. |
-| `threat landscape` | Delete it, or name the threats. |
-| cyber (adjective) | Delete it: "cyber attack" becomes "attack". "Cybersecurity" and names ("Cyber Kill Chain") stay. |
-
-## Terms to replace
-
-The linter flags each row that has "yes" in the last column. It reads the terms and the replacements from this table, so `references/cyber-terms.md` is the source of the lists.
-
-| You wrote | Write instead | Linter |
-|---|---|---|
-| `remediate` | name the action: "install the patch", "disable the account". If the source gives no action, write "correct". The noun "remediation" stays. | yes |
-| `mitigate` | "reduce the likelihood of" or "reduce the effect of". Say which. The noun "mitigation" stays. | yes |
-| `eradicate` | "remove all of", and name the item: the malware, the account, the scheduled task | yes |
-| `detonate` | run the file in the sandbox and record its behavior | yes |
-| `weaponize` | "build an attack tool from" the exploit, or "add a payload to" the document | yes |
-| `whitelist` | allowlist | yes |
-| `blacklist` | blocklist | yes |
-| `bad actor, bad guy` | attacker | yes |
-| `malicious code` | malware, or name the type: malicious script, malicious macro | yes |
-| `pwn` | get control of | yes |
-| `creds` | credentials | yes |
-| `vuln` | vulnerability | yes |
-| `exfil` | exfiltration | yes |
-| `recon` | reconnaissance | yes |
-| `privesc` | privilege escalation | yes |
-| `C&C` | `C2` | yes |
-| `0-day, 0day` | zero-day | yes |
-| `best practice` | name the practice or the standard: "CIS Benchmark for Ubuntu 22.04, section 5.2". If it is a requirement, write "must". | yes |
-| `pain point` | problem | yes |
-| `silo, siloed` | "separate", and name the teams or the systems | yes |
-| `pop a shell, popped a shell` | "get a shell on" the host | yes |
-| `cert` | certificate | yes |
-| `repo` | repository | yes |
-| `on-prem` | on-premises | yes |
-| `k8s` | Kubernetes | yes |
-| `trivial, trivially` | say what the attacker needs: "needs no account", "needs one request" | yes |
-| `segregate, segregation` | segment (a network), separate (duties) | yes |
-| `tribal knowledge` | "knowledge that is not written down" | yes |
-| `dump` (verb) | name the action and the data: "copy the password hashes from memory" | |
-| `white hat, black hat` | "authorized tester" or "attacker". The words stay in a name (Black Hat, the conference). | |
-| `master/slave` | primary and replica for data, leader and follower for control. If the product uses other words, use the words of the product. A setting or a host that has the old name stays as written, in code font. | |
-| `sunset` (verb) | "stop support for", and give the date | |
-
-## Idioms to replace
-
-An idiom or a phrasal verb has a meaning that is different from the meanings of its words. A reader whose first language is not English cannot find the meaning in a dictionary.
-
-| You wrote | Write instead | Linter |
-|---|---|---|
-| `in the wild` | "in real attacks" | yes |
-| `crown jewels` | name the data or the system | yes |
-| `blast radius` | "the systems that the attack affects", or "the systems that the change affects" | yes |
-| `phone home, phoned home, phoning home` | "connect to the attacker's server" | yes |
-| `spin up, spun up, spinning up, stand up, stood up` | start, or create | yes |
-| `lock down, locked down, locking down` | name the action: "disable remote login" | yes |
-| `take down, took down, taken down` | remove, or stop | yes |
-| `low-hanging fruit` | "the easy targets", or delete it | yes |
-| `living off the land` | "use of the tools that are already on the system" | yes |
-| `box` | host. The linter does not flag this word. |  |
-
-## Marketing words to delete
-
-These words carry no fact. Delete the word. If a fact is behind it, state the fact.
-
-| You wrote | Write instead | Linter |
-|---|---|---|
-| `military-grade, bank-grade, enterprise-grade` | name the standard: "AES-256" | yes |
-| `bullet-proof, unhackable` | name the property and its limit | yes |
-| `next-gen` | (delete) | yes |
-| `best-in-class, world-class, industry-leading` | (delete) | yes |
-| `battle-tested` | name the test or the time in production | yes |
-| `AI-powered` | say what the model does | yes |
-| `sophisticated attacker, sophisticated attack` | delete "sophisticated", or name the capability that the attacker showed | yes |
-| `single pane of glass` | name the console | yes |
 
 ## The Reply
 
@@ -189,7 +77,7 @@ After: No, a fixed 60-second beacon to an unknown domain is not normal for a fil
 
 1. Reply: search for Unicode em-dashes (U+2014), en-dashes (U+2013), curly quotes (U+2018, U+2019, U+201C, U+201D), and the ellipsis character (U+2026). Also search for `**` and a line that starts with `#` or `|`. Remove each one outside code and verbatim quotes.
 2. Document: count words to find the sentences over 20 or 25 words. Where the file check runs, use its `sentence_over_limit` hits as the count. Review each sentence. Split it only without inverting pipeline order, narrowing cleanup scope, breaking pronoun antecedents, or removing the word that states the relation. Search for `'`, `should`, `may`, `;`, `, making`, `**` outside UI labels, and `config` in prose. Also search for Unicode em-dashes (U+2014), Unicode en-dashes (U+2013), curly quotes (U+2018, U+2019, U+201C, U+201D), and the ellipsis character (U+2026). Search for ` -- ` in headings, `verify whether`, and angle-bracket placeholders (`<user>`) in shell fences. Check for flush-left sub-bullets under numbered steps, repeated `On <host>,` prefixes, and stub headings. Confirm that operator `ssh` commands stay outside remote-host headings, interactive tools have open and exit steps, and concurrent captures name the second terminal. Fix each hit.
-3. Security text: search your draft for each term in the four tables above and `references/word-swaps.md`. Fix each hit.
+3. Security text: search your draft for each term in the last four tables of `references/cyber-terms.md` and in `references/word-swaps.md`. Fix each hit.
 
 ## Modes
 
@@ -206,6 +94,6 @@ These rules are for facts and instructions, not marketing copy or brand writing,
 - `references/rule-catalog.md`: the 53 rules of Issue 9 with security examples, for CHECK mode
 - `references/strict-vocabulary.md`: the dictionary discipline for on-demand Strict mode
 - `references/word-swaps.md`: a map from overused words to plain ones, plus Plain-mode verification verbs and prepositions
-- `references/cyber-terms.md`: the security terms to keep and define, the terms with two senses, and the jargon to replace. The last four tables of that file are also in this file, above
+- `references/cyber-terms.md`: the security terms to keep and define, the terms with two senses, and the jargon to replace
 - `references/technical-formatting.md`: code font vs normal font, compounds, "a" or "an", excerpts, safe shell placeholders, UI labels, dates, times, units, nested items, and tool names
 - `references/use-cases.md`: the mode and the pattern for lab guides, error messages, runbooks, incident reports, release notes, commits, agent prompts, UI copy, and translation prep

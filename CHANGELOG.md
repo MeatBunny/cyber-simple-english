@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Changes from a review of the size and the scope of the skill text.
+
+- `SKILL.md`: the file no longer holds a copy of the last four tables of `references/cyber-terms.md`. The term table has one source, and the agent reads it before it drafts security text. `evals/check_numbers.py` no longer checks for the copy.
+
 ## 1.2.0, 2026-12-14
 
 Changes from a review of the published evidence on the rules, and two decisions of the maintainer: lists in replies and ASCII punctuation.

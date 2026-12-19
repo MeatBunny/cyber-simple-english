@@ -30,7 +30,7 @@ leading `~` is expanded, and the value `*` stops the file check. Set
 CYBER_SIMPLE_ENGLISH_STRICT=1 to enable the Strict STE checks: synonym rotation
 (check/verify/confirm/validate/ensure) and the perfect tenses.
 
-Stop: read `last_assistant_message`, check the reply register (no headers, bold,
+Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
 filler), and return a systemMessage only when the reply breaks it. Always exit 0, so the session never loops.
 """
@@ -228,7 +228,7 @@ def stop(event):
     if lint is not None:
         c = lint.reader_check(reply)["counts"]
         for key, label in (("em_dash", "Unicode or prose dash"), ("non_ascii_punct", "curly quote or ellipsis character"),
-                           ("bold_spans", "bold span"), ("headers", "header")):
+                           ("bold_spans", "bold span"), ("headers", "header"), ("tables", "table")):
             if c[key]:
                 problems.append(f"{c[key]} {label}(s)")
         slop = lint.lint(reply, "descriptive")["violations"].get("slop_word", 0)

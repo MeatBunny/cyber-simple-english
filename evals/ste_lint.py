@@ -393,6 +393,8 @@ Get-Content <config.yaml>
 BOLD = re.compile(r"\*\*[^*\n]+\*\*")
 HEADER = re.compile(r"^#{1,6}\s", re.M)
 BULLET = re.compile(r"^\s*([-*+]|\d+[.)])\s", re.M)
+# A header row, then the separator row: a leading pipe or two dash cells, also in a block quote. One match for each table.
+TABLE = re.compile(r"^[^|\n]*\|.*\n[ \t>]*(?:\|[ \t]*:?-+:?[ \t]*\||:?-+:?[ \t]*\|[ \t]*:?-)[ \t:|-]*$", re.M)
 
 
 def reader_check(text):
@@ -412,11 +414,12 @@ def reader_check(text):
         "bold_spans": len(BOLD.findall(prose)),
         "headers": len(HEADER.findall(prose)),
         "bullets": len(BULLET.findall(prose)),
+        "tables": len(TABLE.findall(prose)),
         "contraction": len(CONTRACTION.findall(prose)),
         "non_ascii_punct": len(NON_ASCII_PUNCT.findall(prose)),
     }
     words = max(1, len(prose_no_md.split()))
-    visible = counts["em_dash"] + counts["bold_spans"] + counts["headers"] + counts["non_ascii_punct"]
+    visible = counts["em_dash"] + counts["bold_spans"] + counts["headers"] + counts["tables"] + counts["non_ascii_punct"]
     return {"type": "reply", "words": words, "counts": counts, "visible_total": visible}
 
 
@@ -520,6 +523,19 @@ def self_test():
     tricky = "He said \"stop now.\" Then (it broke.) All done.\n\n```\n# not a header\n**not bold**\n- not a bullet\n```\n"
     t = reader_check(tricky)["counts"]
     assert (t["sentences"], t["headers"], t["bold_spans"], t["bullets"]) == (3, 0, 0, 0), t
+    # A table counts once, by its separator row. A table in a code block, a rule line, and a list do not count.
+    for table in ("| A | B |\n|---|---|\n| 1 | 2 |\n", "A | B\n:-- | --:\n1 | 2\n", "| A |\n| - |\n| 1 |\n", "A|B\n-|-\n1|2\n",
+                  "| A | B |\r\n|---|---|\r\n| 1 | 2 |\r\n", "> | A | B |\n> |---|---|\n> | 1 | 2 |\n",
+                  "- The ports:\n\n  | A | B |\n  |:--|--:|\n  | 1 | 2 |\n"):
+        rt = reader_check("The ports:\n\n" + table)
+        assert rt["counts"]["tables"] == 1 and rt["visible_total"] == 1, (table, rt)
+    assert reader_check("| A | B |\n|---|---|\n| 1 | 2 |\n\nThen:\n\n| C |\n|---|\n| 3 |\n")["counts"]["tables"] == 2
+    # A YAML block scalar is not a separator row: "- |" has one cell and no leading pipe, and no header row is above "- |-".
+    for plain in ("Done.\n\n```\n| A | B |\n|---|---|\n```\n", "First part.\n\n---\n\nSecond part.\n", "- one\n- two\n",
+                  "Run `a | b` now.\n", REPLY_FIXTURE, "Done.\n\n~~~\n| A | B |\n|---|---|\n~~~\n", "First part.\n\n- - -\n\nSecond part.\n",
+                  "Title\n-----\n\nText.\n", "Use a | b in the shell.\n", "The row is `|---|---|`.\n", "steps:\n  - |\n    echo hi\n",
+                  "steps:\n  - run: a | b\n  - |\n    echo hi\n", "steps:\n  - |-\n    echo hi\n"):
+        assert reader_check(plain)["counts"]["tables"] == 0, plain
     cell = lint("| Column | Value |\n|---|---|\n| You should restart it | ok |\n", "descriptive")["violations"]
     assert cell["banned_modal"] == 1 and cell["sentence_over_limit"] == 0, cell
     assert sentences("- Loosen the bolts.\n- Then go on") == ["Loosen the bolts.", "Then go on."]

@@ -4,7 +4,7 @@
 For each prompt in reply_scenarios.json, runs `claude -p` once per condition
 (baseline plus each --skill label=path) and scores the reply with
 ste_lint.reader_check: sentences (list items count), em-dashes, curly quotes
-and ellipsis characters, bold spans, headers, bullets, contractions, and
+and ellipsis characters, bold spans, headers, tables, bullets, contractions, and
 whether the first sentence holds a filler opener.
 
     python3 evals/run_reply_bench.py --skill new=prompts/system-prompt.md \

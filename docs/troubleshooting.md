@@ -44,6 +44,6 @@ The file hook checks both the original and resolved paths. If a pattern matches 
 
 - A step passes the hook but fails the procedural check. The hook uses descriptive limits. Run the [procedural example](linting.md#try-a-failing-step-and-its-correction) for step-specific results.
 - A rewrite loses a repeated value. The comparison counts distinct values. Check the number of occurrences and their order in both files.
-- The reply check reports a problem but the command exits with status 0. Check the [four counts in the reply gate](linting.md#select-a-check). The automatic hook also flags filler. Its warnings do not change the command's exit status.
+- The reply check reports a problem but the command exits with status 0. Check the [five counts in the reply gate](linting.md#select-a-check). The automatic hook also flags filler. Its warnings do not change the command's exit status.
 - The dictionary count stays zero. Check both `not-approved.tsv` and `approved.txt` in `tools/ste-dictionary/`. If either file is missing, the linter skips the dictionary check. [Build both lists](linting.md#check-terms-and-vocabulary) and confirm that the completion message appears. A word in both lists can still produce zero findings because the linter cannot distinguish parts of speech.
 - A finding persists after a correction. Read the reported line and check for another occurrence. The hook limits the number of details in each report.

@@ -137,6 +137,13 @@ def test_stop_allows_a_list():
     code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": reply})
     assert code == 0 and out.strip() == "", (code, out)
 
+def test_stop_names_a_table_outside_a_code_block():
+    table = "| Port | Use |\n|---|---|\n| 22 | SSH |\n"
+    code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": "The ports are in this table.\n\n" + table})
+    assert code == 0 and "1 table(s)" in json.loads(out)["systemMessage"], (code, out)
+    code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": "The file holds this text.\n\n```\n" + table + "```\n"})
+    assert code == 0 and out.strip() == "", (code, out)
+
 def test_stop_names_a_curly_quote():
     code, out, err = run({"hook_event_name": "Stop", "last_assistant_message": "The service did not start. It\u2019s down."})
     assert code == 0 and "curly quote" in json.loads(out)["systemMessage"], (code, out)

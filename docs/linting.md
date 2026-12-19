@@ -49,7 +49,7 @@ python3 evals/ste_lint.py --self-test
 - Use `reply` for chat text. If `visible_total` exceeds zero, the gate returns 1. In this example the total is zero, so the gate returns 0.
 - The self-test uses built-in samples. Look for `self-test OK`.
 
-The reply gate adds only `em_dash` (including some ASCII dashes), `bold_spans`, `headers`, and `non_ascii_punct` (curly quotes and the ellipsis character). The counts for `sentences`, `bullets`, and `contraction` are informational. `--strict` has no effect on replies. The [automatic reply hook](architecture.md#trace-a-reply) also checks for filler words, openers, and closers. These checks do not affect the CLI gate.
+The reply gate adds only `em_dash` (including some ASCII dashes), `bold_spans`, `headers`, `tables`, and `non_ascii_punct` (curly quotes and the ellipsis character). The `tables` count is the number of Markdown tables outside code. The counts for `sentences`, `bullets`, and `contraction` are informational. `--strict` has no effect on replies. The [automatic reply hook](architecture.md#trace-a-reply) also checks for filler words, openers, and closers. These checks do not affect the CLI gate.
 
 ## Compare two files
 

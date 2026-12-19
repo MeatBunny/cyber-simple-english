@@ -12,7 +12,12 @@ PostToolUse (Write|Edit|MultiEdit on a .md file): lint the file with evals/ste_l
 and, when it has violations, print the offending text and line number for
 each hit (capped at MAX_HOOK_HITS) to stderr and exit 2 so the model sees
 it. The same check names each cybersecurity term that
-skills/cyber-simple-english/references/cyber-terms.md says to replace. For Edit
+skills/cyber-simple-english/references/cyber-terms.md says to replace. After a
+Write, the report covers the whole file, because all of its text is new. After an
+Edit or MultiEdit, it covers only the lines of new_string that old_string does not
+have at its start or at its end, so older text of the file gets no report. If the
+file does not hold new_string, for example because another hook changed the file,
+the report covers the whole file. For Edit
 and MultiEdit, it also names each protected item (code, number, URL, quoted
 string, flag) that old_string has and new_string lacks. Write carries no old
 text, so it gets no comparison. Exit 2 on PostToolUse is advisory: the tool already ran. Agent-internal
@@ -29,6 +34,7 @@ Stop: read `last_assistant_message`, check the reply register (no headers, bold,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
 filler), and return a systemMessage only when the reply breaks it. Always exit 0, so the session never loops.
 """
+import bisect
 import fnmatch
 import json
 import os
@@ -125,22 +131,69 @@ def post_tool_use(event):
         text = target.read_text(encoding="utf-8")
     except OSError:
         return 0
-    strict = strict_mode()
-    report = lint.lint(text, "descriptive", strict=strict)
+    text = text.replace("\r\n", "\n")
+    tool_input = event.get("tool_input") or {}
+    written = written_lines(text, tool_input)
+    detail = lint.lint_detail(text, "descriptive", strict=strict_mode())
+    where = target.name
+    if written is not None:
+        where = f"the new text in {target.name}"
+        detail = [h for h in detail if written.intersection(h.get("lines", [h["line"]]))]
+        # The other lines become empty. Fence lines stay, so that code stays code.
+        text = "\n".join(line if n in written or line.lstrip().startswith(("```", "~~~")) else ""
+                         for n, line in enumerate(text.split("\n"), 1))
     cyber = cyber_lines(text)
-    lost = lost_lines(lint, event.get("tool_input") or {}, target.name)
-    if not report["violations_total"] and not cyber:
+    lost = lost_lines(lint, tool_input, target.name)
+    if not detail and not cyber:
         return advise(lost)
-    detail = lint.lint_detail(text, "descriptive", strict=strict)
-    lines = [f"cyber-simple-english: {target.name} has {report['violations_total']} STE violations"
-             f" and {len(cyber)} cyber term(s) to replace."]
+    lines = [f"cyber-simple-english: {where} has {len(detail)} STE violations and {len(cyber)} cyber term(s) to replace."]
     for h in detail[:MAX_HOOK_HITS]:
         lines.append(f"  line {h['line']}, {h['category']}: {h['text']}")
     if len(detail) > MAX_HOOK_HITS:
         lines.append(f"  and {len(detail) - MAX_HOOK_HITS} more hit(s).")
     lines += cyber[:MAX_HOOK_HITS]
-    lines.append("Fix these hits in the file you just wrote, then continue.")
+    lines.append("The listed text does not follow the Cyber Simple English rules."
+                 " The agent corrects these findings only in the text that the agent wrote.")
     return advise(lines + lost)
+
+
+def shared(a, b):
+    """The number of items that two lists have in common at their start."""
+    n = 0
+    while n < min(len(a), len(b)) and a[n] == b[n]:
+        n += 1
+    return n
+
+
+def written_lines(text, tool_input):
+    """The line numbers that the new text of an Edit or MultiEdit covers.
+
+    None when the report covers the whole file: for a Write, because all of its text is new,
+    and for an edit when the file does not hold its new text.
+    """
+    edits = tool_input.get("edits") or [tool_input]
+    if not any("new_string" in edit for edit in edits):
+        return None
+    starts = [m.end() for m in re.finditer("\n", text)]
+    lines = set()
+    for edit in edits:
+        old, new = ((edit.get(key) or "").replace("\r\n", "\n") for key in ("old_string", "new_string"))
+        if not new.strip():
+            continue
+        old, parts = old.split("\n"), new.split("\n")
+        # The lines that new_string repeats from the start and the end of old_string are not new. A blank line holds no text.
+        head = shared(old, parts)
+        tail = shared(old[head:][::-1], parts[head:][::-1])
+        changed = [n for n in range(head, len(parts) - tail) if parts[n].strip()]
+        # ponytail: each place that holds the new text counts, because tool_input does not name the place of the edit.
+        start = text.find(new)
+        if start == -1:
+            return None
+        while start != -1:
+            first = bisect.bisect_right(starts, start) + 1
+            lines.update(first + n for n in changed)
+            start = text.find(new, start + len(new))
+    return lines
 
 
 def lost_lines(lint, tool_input, name):

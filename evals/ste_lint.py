@@ -195,6 +195,10 @@ def lint_detail(text, text_type, strict=False):
     with str.find(), which is safe here because sentences() never returns
     the same sentence text twice for two different source positions in a
     single lint pass (each split fragment keeps its surrounding words).
+
+    A hit on a sentence also has "lines": each line of the sentence. A rotation
+    hit has "lines" too: the line of the first word of the set and its own line.
+    A caller that selects hits by line reads "lines" where a hit has it.
     """
     prose_with_headings = strip_code_spans(text)
     body = strip_code(text)
@@ -213,7 +217,8 @@ def lint_detail(text, text_type, strict=False):
     def add_sentence(category, sentence, start):
         line = body.count("\n", 0, start) + 1
         text_out = sentence if len(sentence) <= 80 else sentence[:80] + "..."
-        hits.append({"category": category, "text": text_out, "line": line})
+        hits.append({"category": category, "text": text_out, "line": line,
+                     "lines": list(range(line, line + sentence.count("\n") + 1))})
 
     pos = 0
     for s in sentences(body):
@@ -257,8 +262,10 @@ def lint_detail(text, text_type, strict=False):
         for m in rx.finditer(body):
             stem = m.group(1).lower().rstrip("s")
             seen.setdefault(stem, m)
-        for m in list(seen.values())[1:]:
+        stems = list(seen.values())
+        for m in stems[1:]:
             add("synonym_rotation", m, f"{m.group(0)} ({name})")
+            hits[-1]["lines"] = [body.count("\n", 0, stems[0].start()) + 1, hits[-1]["line"]]
 
     return sorted(hits, key=lambda h: h["line"])
 
@@ -483,6 +490,11 @@ def self_test():
     assert sorted((h["category"], h["line"]) for h in at_detail) == [
         ("bad_verify_phrase", 5), ("em_dash", 5)
     ], at_detail
+    # A sentence hit names each line of the sentence. A rotation hit names the lines of its two words.
+    wrapped = lint_detail("Go.\n" + "a " * 13 + "\n" + "a " * 13 + "\n", "procedural")
+    assert [(h["line"], h["lines"]) for h in wrapped] == [(2, [2, 3])], wrapped
+    rotated = lint_detail("Check the log.\n\nVerify the port.\n", "procedural", strict=True)
+    assert [(h["line"], h["lines"]) for h in rotated] == [(3, [1, 3])], rotated
     # Tilde fences are ignored in reader_check(), and comments, C includes,
     # disassembly symbols, and common console output tokens are not placeholders.
     assert reader_check("Done.\n\n~~~bash\n# comment\n- item\n~~~\n")["visible_total"] == 0

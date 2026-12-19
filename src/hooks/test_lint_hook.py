@@ -1,4 +1,4 @@
-import json, os, pathlib, subprocess, sys, tempfile
+import json, os, pathlib, subprocess, sys, tempfile, time
 HERE = pathlib.Path(__file__).resolve().parent
 HOOK = HERE / "lint_hook.py"
 ACTIVATE = HERE / "cyber-simple-english-activate.js"
@@ -232,6 +232,108 @@ def test_the_checks_variable_turns_the_checks_on_and_off():
         on = {"CYBER_SIMPLE_ENGLISH_CHECKS": "on", "CLAUDE_PLUGIN_DATA": ""}
         assert run(post(path), env=on)[0] == 2 and "systemMessage" in run(stop, env=on)[1]
         assert run(post(path), env={**on, "CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": "*"})[0] == 0
+
+OLD = "You should stop the old service.\n\nThen remediate the host.\n\n"
+
+def edited(directory, new, **tool_input):
+    """The hook result for an Edit that put `new` between two older paragraphs, which the linter flags."""
+    path = pathlib.Path(directory, "notes.md")
+    path.write_text(OLD + new + "\nIt is robust.\n", encoding="utf-8")
+    event = edit(str(path), "Old text.\n", new)
+    event["tool_input"].update(tool_input)
+    return run(event)
+
+def test_an_edit_reports_only_the_lines_that_it_wrote():
+    with tempfile.TemporaryDirectory() as d:
+        assert run(post(write_slop(d, "whole.md")))[0] == 2
+        assert edited(d, "Run the scan. Then read the log.\n") == (0, "", "")
+        code, out, err = edited(d, "Run the scan.\nYou should simply read the log.\n")
+        assert code == 2 and "the new text in notes.md has 2 STE violations and 0 cyber term(s)" in err, (code, err)
+        assert "line 6, banned_modal: should" in err and "line 6, slop_word: simply" in err, err
+        assert "line 1" not in err and "line 8" not in err and "remediate" not in err, err
+        code, out, err = edited(d, "Then remediate the server.\n")
+        assert code == 2 and "has 0 STE violations and 1 cyber term(s)" in err and "cyber term: remediate" in err, (code, err)
+        assert edited(d, "```\nremediate --host should\n```\n") == (0, "", "")
+        assert edited(d, "") == (0, "", "") and edited(d, "\n") == (0, "", "")
+
+def test_a_multi_edit_and_a_replace_all_report_each_place_of_the_new_text():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You might wait.\n\nRun it.\n\nYou might wait.\n", encoding="utf-8")
+        event = edit(str(path), "Wait.\n", "You might wait.\n")
+        event["tool_input"]["replace_all"] = True
+        code, out, err = run(event)
+        assert code == 2 and "line 5, banned_modal: might" in err and "line 9, banned_modal: might" in err, (code, err)
+        assert "line 1" not in err, err
+        multi = {"hook_event_name": "PostToolUse", "tool_name": "MultiEdit", "tool_input": {"file_path": str(path), "edits": [
+            {"old_string": "Start it.\n", "new_string": "Run it.\n"}, {"old_string": "Wait.\n", "new_string": "You might wait.\n"}]}}
+        code, out, err = run(multi)
+        assert code == 2 and "has 2 STE violations" in err and "line 1" not in err, (code, err)
+
+def test_an_edit_does_not_report_the_lines_that_it_repeats_from_the_old_text():
+    """An Edit repeats older lines in old_string and new_string to make the place unique."""
+    before, after = "## Restart\n\nYou should simply stop the old service.\n", "\nIt could be robust.\n"
+    old = before + "Then look at the log.\n" + after
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text("Intro.\n\n" + before + "Then read the log.\n" + after, encoding="utf-8")
+        assert run(edit(str(path), old, before + "Then read the log.\n" + after)) == (0, "", "")
+        path.write_text("Intro.\n\n" + before + "You might read the log.\n" + after, encoding="utf-8")
+        code, out, err = run(edit(str(path), old, before + "You might read the log.\n" + after))
+    assert code == 2 and "has 1 STE violations" in err and "line 6, banned_modal: might" in err, (code, err)
+
+def test_an_edit_does_not_report_the_older_line_above_a_new_text_that_starts_with_a_newline():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text("You should stop the old service.\n\nRun the scan.\n\n## Next\n", encoding="utf-8")
+        assert run(edit(str(path), "\n\n## Next", "\n\nRun the scan.\n\n## Next")) == (0, "", "")
+        path.write_text("You should stop the old service\nYou might run the scan.\n\n", encoding="utf-8")
+        code, out, err = run(edit(str(path), " and wait.", "\nYou might run the scan.\n\n"))
+    assert code == 2 and "has 1 STE violations" in err and "line 2, banned_modal: might" in err, (code, err)
+
+def test_an_edit_reports_a_finding_that_it_causes_on_another_line():
+    older = ("The agent reads each file of the project and then makes a list of the hosts that the file names and\n"
+             "sends that list to the server with one request for each host that the list holds at that time.\n\n")
+    start = "The service reads the configuration file and then starts each worker in the order of the list and\n"
+    new = "writes one log entry for each worker and for each task that the worker gets from the queue of the host.\n"
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(older + start + new, encoding="utf-8")
+        code, out, err = run(edit(str(path), "writes a log.\n", new))
+        assert code == 2 and "has 1 STE violations" in err and "line 4, sentence_over_limit: The service reads" in err, (code, err)
+        path.write_text("Check the log.\n\nOld text here.\n\nVerify the port.\n", encoding="utf-8")
+        event = edit(str(path), "Read the log.", "Check the log.")
+        assert run(event) == (0, "", "")
+        code, out, err = run(event, env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"})
+    assert code == 2 and "has 1 STE violations" in err and "line 5, synonym_rotation: Verify (check-verify)" in err, (code, err)
+
+def test_an_edit_gets_the_report_on_the_whole_file_when_the_file_does_not_hold_its_text():
+    """Another hook can change the file after the edit, for example a formatter."""
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You  might simply wait.\n", encoding="utf-8")
+        code, out, err = run(edit(str(path), "Wait.\n", "You might simply wait.\n"))
+    assert code == 2 and "cyber-simple-english: notes.md has 3 STE violations and 1 cyber term(s)" in err, (code, err)
+
+def test_a_replace_all_in_a_large_file_ends_before_the_hook_timeout():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "Run the scan now.\n" * 90000 + "You might run the scan.\n", encoding="utf-8")
+        event = edit(str(path), "probe", "scan")
+        event["tool_input"]["replace_all"] = True
+        start = time.monotonic()
+        code, out, err = run(event)
+        seconds = time.monotonic() - start
+    assert code == 2 and "has 1 STE violations" in err and "line 90005, banned_modal: might" in err, (code, err)
+    assert seconds < 10, f"{seconds:.0f} seconds, and the hook timeout in plugin.json is 10 seconds"
+
+def test_the_report_does_not_order_a_rewrite_of_the_file():
+    with tempfile.TemporaryDirectory() as d:
+        code, out, err = run(post(write_slop(d)))
+    assert "cyber-simple-english: notes.md has" in err, err
+    assert err.rstrip().endswith("The listed text does not follow the Cyber Simple English rules."
+                                 " The agent corrects these findings only in the text that the agent wrote."), err
+    assert "Fix these hits" not in err, err
 
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)

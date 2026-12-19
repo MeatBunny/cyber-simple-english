@@ -43,11 +43,11 @@ In Claude Code, the file check and the reply check are off at session start. Whe
 ## Trace an edit
 
 1. After a Claude Code `Write`, `Edit`, or `MultiEdit` in a session where the checks run, the Python hook resolves the path. It skips excluded paths and files without the `.md` suffix.
-2. The hook checks the whole file as descriptive text. It also checks security terms marked for replacement.
+2. The hook checks the file as descriptive text. It also checks security terms marked for replacement. After a `Write`, the report covers the whole file, because all of its text is new. After an `Edit` or a `MultiEdit`, the report covers only the lines that the edit changed. A line that the new text repeats from the start or the end of the old text is not a changed line. If the edit changes a sentence that starts on an older line, a finding on that sentence stays in the report. If the new text is at more than one place in the file, the report covers each place. If the file does not hold the new text, for example because another hook changed the file, the report covers the whole file.
 3. For edits with old and new text, it reports protected items that disappeared. A full write has no prior text. For both additions and losses, use [the standalone comparison](linting.md#compare-two-files).
-4. The hook sends findings to standard error with exit status 2. It limits each list of writing, terminology, and removal findings to 12 entries. The edit already took place.
+4. The hook sends findings to standard error with exit status 2. It limits each list of writing, terminology, and removal findings to 12 entries. The edit already took place. The last line of the report says that the agent corrects the findings only in the text that the agent wrote.
 
-OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison.
+OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison and no new text. Thus the report covers the whole file after an `edit` too.
 
 ## Trace a reply
 

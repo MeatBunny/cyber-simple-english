@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Advisory writing checks for Claude Code hooks. Never blocks.
 
+Both checks are off until the cyber-simple-english skill loads in the session. The
+activation script then makes an empty file with the name of the session id in
+$CLAUDE_PLUGIN_DATA/sessions, and this hook looks for it. If the hook cannot read
+that state, the checks stay off and the hook prints nothing. Set
+CYBER_SIMPLE_ENGLISH_CHECKS=on to run the checks in every session, for example in a
+project that holds only security documentation, or =off to stop them.
+
 PostToolUse (Write|Edit|MultiEdit on a .md file): lint the file with evals/ste_lint.py
 and, when it has violations, print the offending text and line number for
 each hit (capped at MAX_HOOK_HITS) to stderr and exit 2 so the model sees
@@ -16,7 +23,7 @@ also skipped. Set CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE to skip more paths: glob
 patterns for absolute paths, separated by os.pathsep. `*` also matches `/`, a
 leading `~` is expanded, and the value `*` stops the file check. Set
 CYBER_SIMPLE_ENGLISH_STRICT=1 to enable the Strict STE checks: synonym rotation
-(check/verify/confirm/validate/ensure) and the perfect tenses. The Stop check has no off switch.
+(check/verify/confirm/validate/ensure) and the perfect tenses.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
@@ -36,6 +43,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ste-dictionary"))
 
 MAX_HOOK_HITS = 12
 CLAUDE_DIR = ".claude"
+ON = ("1", "true", "yes", "on")
+OFF = ("0", "false", "no", "off")
 OPENERS = re.compile(r"^\s*(certainly|great question|you're absolutely right|sure[,!]|absolutely[,!])", re.I)
 CLOSERS = re.compile(r"(i hope this helps|let me know if|feel free to)", re.I)
 
@@ -88,7 +97,18 @@ def excluded(target):
 
 def strict_mode():
     val = os.environ.get("CYBER_SIMPLE_ENGLISH_STRICT", "").strip().lower()
-    return val in ("1", "true", "yes", "on")
+    return val in ON
+
+
+def active(event):
+    """True when the checks run in this session: the variable says so, or the skill loaded."""
+    val = os.environ.get("CYBER_SIMPLE_ENGLISH_CHECKS", "").strip().lower()
+    if val in ON + OFF:
+        return val in ON
+    data, session = os.environ.get("CLAUDE_PLUGIN_DATA"), event.get("session_id")
+    if not data or not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
+        return False
+    return pathlib.Path(data, "sessions", session).is_file()
 
 
 def post_tool_use(event):
@@ -177,6 +197,8 @@ def main():
     except Exception:  # noqa: BLE001
         return 0
     try:
+        if not active(event):
+            return 0
         name = event.get("hook_event_name", "")
         if name == "PostToolUse":
             return post_tool_use(event)

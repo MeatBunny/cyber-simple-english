@@ -270,6 +270,8 @@ check "the agent exited with status 0" test "$(cat "$results/exit-code.txt")" = 
 check "out.md exists" test -s "$work/out.md"
 case $agent in
   claude)
+    # The fake model loads the skill before the write. The file check and the Stop check run only after that.
+    check "the term table reaches the model when the skill loads" after_tool_result "CYBERSECURITY TERM TABLE, part 1 of"
     check "the lint finding reaches the model with or after the write's tool result" after_tool_result "cyber-simple-english: out.md has"
     check "the init event lists the plugin with no plugin errors" python3 -c '
 import json, sys
@@ -279,7 +281,8 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the SessionStart text reached the model" \
       in_request system "The cyber-simple-english skill is installed." "it loads the skill with the Skill tool"
     check "no request carries the rule block" not in_request any "$rule_block"
-    check "the skill is listed in a request" has "cyber-simple-english:cyber-simple-english" "$log"
+    # Claude Code lists a skill by its name and its description. The Skill call of the fake model holds only the name.
+    check "the skill is listed in a request" in_request any "- cyber-simple-english:cyber-simple-english: $skill_desc"
     check "the Stop hook message is in the output" has "cyber-simple-english reply check" "$results/output.jsonl"
     ;;
   opencode)

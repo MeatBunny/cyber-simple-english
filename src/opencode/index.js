@@ -16,12 +16,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE_TOOLS = new Set(['write', 'edit']);
 
 // The file check reads a Claude Code PostToolUse event, so the plugin sends one.
+// The check looks for a mark that only Claude Code makes when the skill loads.
+// A tool event of OpenCode names no session, so the plugin turns the check on
+// for every session, unless the user set the variable.
 export function fileCheck(filePath, cwd) {
   if (typeof filePath !== 'string' || !filePath.endsWith('.md')) {
     return '';
   }
   const event = { hook_event_name: 'PostToolUse', tool_input: { file_path: filePath }, cwd };
-  const run = spawnSync('python3', [path.join(here, '..', 'hooks', 'lint_hook.py')], { input: JSON.stringify(event), encoding: 'utf8', timeout: 10000 });
+  const env = { ...process.env, CYBER_SIMPLE_ENGLISH_CHECKS: process.env.CYBER_SIMPLE_ENGLISH_CHECKS || 'on' };
+  const run = spawnSync('python3', [path.join(here, '..', 'hooks', 'lint_hook.py')], { input: JSON.stringify(event), encoding: 'utf8', timeout: 10000, env });
   return run.status === 2 ? run.stderr.trim() : '';
 }
 

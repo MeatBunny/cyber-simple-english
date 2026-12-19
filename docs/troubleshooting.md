@@ -25,7 +25,7 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, or OpenCode 2 with its file plugin. Ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, or OpenCode 2 with its file plugin. In Claude Code, the file check and the reply check are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 
@@ -33,11 +33,12 @@ Inspect the write result for three findings. A shell command that writes the fil
 
 | Setting | Default | Effect |
 |---|---|---|
+| `CYBER_SIMPLE_ENGLISH_CHECKS` | The checks are off until the skill loads in the session | Set to `on` to run the file check and the reply check in every session. Set to `off` to stop both checks. |
 | `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` | No extra exclusions | Absolute path patterns separated by `:` on Unix or `;` on Windows. The value `*` disables file checks. |
 | `CYBER_SIMPLE_ENGLISH_STRICT` | Off | Set to `1` to check perfect tenses and changes among verification verbs. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude` directory. |
 
-The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. These variables do not disable the Claude Code reply check.
+The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the Claude Code reply check.
 
 ## Unexpected results
 

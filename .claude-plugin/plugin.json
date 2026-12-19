@@ -66,8 +66,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/src/hooks/lint_hook.py\"",
-            "timeout": 10,
-            "statusMessage": "Cyber Simple English: checking the file..."
+            "timeout": 10
           }
         ]
       },

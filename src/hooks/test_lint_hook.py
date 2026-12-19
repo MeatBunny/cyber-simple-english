@@ -1,8 +1,11 @@
 import json, os, pathlib, subprocess, sys, tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 HOOK = HERE / "lint_hook.py"
+ACTIVATE = HERE / "cyber-simple-english-activate.js"
 CLEAN = {
     "CLAUDE_CONFIG_DIR": "/nonexistent/claude-config",
+    "CLAUDE_PLUGIN_DATA": "",
+    "CYBER_SIMPLE_ENGLISH_CHECKS": "on",
     "CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": "",
     "CYBER_SIMPLE_ENGLISH_STRICT": "",
 }
@@ -180,6 +183,55 @@ def test_post_tool_use_is_silent_on_a_clean_edit():
         code, out, err = run(edit(str(path), "You can run `systemctl restart sshd` on port 22.\n",
                                   "Run `systemctl restart sshd` on port 22. Then read the log.\n"))
     assert code == 0 and err == "", (code, err)
+
+def load_skill(data, event):
+    """Run the activation script as Claude Code does when the skill loads."""
+    subprocess.run(["node", str(ACTIVATE), "--cyber", "1"], input=json.dumps(event), capture_output=True, text=True,
+                   check=True, env={**os.environ, "CLAUDE_PLUGIN_DATA": data})
+
+def test_the_checks_are_off_until_the_skill_loads_in_the_session():
+    stop = {"hook_event_name": "Stop", "last_assistant_message": "Great question! I hope this helps!"}
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        path = write_slop(d)
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        for session in ("s1", "s2"):
+            assert run(post(path, session_id=session), env=env) == (0, "", ""), session
+            assert run({**stop, "session_id": session}, env=env) == (0, "", ""), session
+        load_skill(data, {"hook_event_name": "PostToolUse", "tool_name": "Skill", "session_id": "s1",
+                          "tool_input": {"skill": "cyber-simple-english:cyber-simple-english"}})
+        load_skill(data, {"hook_event_name": "PostToolUse", "tool_name": "Skill", "session_id": "s2",
+                          "tool_input": {"skill": "another-skill"}})
+        assert run(post(path, session_id="s1"), env=env)[0] == 2
+        assert "systemMessage" in run({**stop, "session_id": "s1"}, env=env)[1]
+        assert run(post(path, session_id="s2"), env=env) == (0, "", "")
+        assert run({**stop, "session_id": "s2"}, env=env) == (0, "", "")
+        load_skill(data, {"hook_event_name": "UserPromptExpansion", "session_id": "s2",
+                          "command_name": "cyber-simple-english:cyber-simple-english"})
+        assert run(post(path, session_id="s2"), env=env)[0] == 2
+
+def test_the_checks_stay_off_and_quiet_when_the_state_cannot_be_read():
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        path = write_slop(d)
+        pathlib.Path(data, "sessions").mkdir()
+        pathlib.Path(data, "notes.md").write_text("", encoding="utf-8")
+        for env in ({"CLAUDE_PLUGIN_DATA": ""}, {"CLAUDE_PLUGIN_DATA": "/nonexistent/data"}, {"CLAUDE_PLUGIN_DATA": data}):
+            for session in ("s1", "../notes.md", "", None, 7):
+                event = post(path, session_id=session)
+                assert run(event, env={"CYBER_SIMPLE_ENGLISH_CHECKS": "", **env}) == (0, "", ""), (env, session)
+
+def test_the_checks_variable_turns_the_checks_on_and_off():
+    stop = {"hook_event_name": "Stop", "last_assistant_message": "Great question! I hope this helps!", "session_id": "s1"}
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        path = write_slop(d)
+        pathlib.Path(data, "sessions").mkdir()
+        pathlib.Path(data, "sessions", "s1").write_text("", encoding="utf-8")
+        for value, code in (("on", 2), ("1", 2), ("off", 0), ("0", 0), ("", 2)):
+            env = {"CYBER_SIMPLE_ENGLISH_CHECKS": value, "CLAUDE_PLUGIN_DATA": data}
+            assert run(post(path, session_id="s1"), env=env)[0] == code, value
+            assert ("systemMessage" in run(stop, env=env)[1]) == (code == 2), value
+        on = {"CYBER_SIMPLE_ENGLISH_CHECKS": "on", "CLAUDE_PLUGIN_DATA": ""}
+        assert run(post(path), env=on)[0] == 2 and "systemMessage" in run(stop, env=on)[1]
+        assert run(post(path), env={**on, "CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": "*"})[0] == 0
 
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)

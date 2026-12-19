@@ -31,9 +31,18 @@ At session start, the [Claude Code](../.claude-plugin/plugin.json) and [Codex](.
 - OpenCode reads the configured instructions. Its [plugin](../src/opencode/index.js) runs the file check after a write or an edit.
 - With a skill-only installation, the agent reads the references on demand. The installation includes no event hooks.
 
+## When the checks run
+
+In Claude Code, the file check and the reply check are off at session start. When the skill loads, the first `--cyber` command of the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+
+- If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
+- At each skill load, the script removes the files that are older than 30 days.
+- `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
+- The OpenCode plugin gets no session ID from OpenCode. It runs the file check in every session, unless you set the variable.
+
 ## Trace an edit
 
-1. After a Claude Code `Write`, `Edit`, or `MultiEdit`, the [Python hook](../src/hooks/lint_hook.py) resolves the path. It skips excluded paths and files without the `.md` suffix.
+1. After a Claude Code `Write`, `Edit`, or `MultiEdit` in a session where the checks run, the Python hook resolves the path. It skips excluded paths and files without the `.md` suffix.
 2. The hook checks the whole file as descriptive text. It also checks security terms marked for replacement.
 3. For edits with old and new text, it reports protected items that disappeared. A full write has no prior text. For both additions and losses, use [the standalone comparison](linting.md#compare-two-files).
 4. The hook sends findings to standard error with exit status 2. It limits each list of writing, terminology, and removal findings to 12 entries. The edit already took place.
@@ -42,4 +51,4 @@ OpenCode passes the file path for `write` and `edit` and appends findings to the
 
 ## Trace a reply
 
-The Claude Code `Stop` hook reads the final assistant message. If it finds a problem such as a filler opening, it returns a `systemMessage`. It exits with status 0 so the reply check cannot force a retry. The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.
+In a session where the checks run, the Claude Code `Stop` hook reads the final assistant message. If it finds a problem such as a filler opening, it returns a `systemMessage`. It exits with status 0 so the reply check cannot force a retry. The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.

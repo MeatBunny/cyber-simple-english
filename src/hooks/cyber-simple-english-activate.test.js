@@ -12,6 +12,7 @@ const {
   cyberPart,
   cyberParts,
   readFirstFile,
+  recordSession,
   sessionText,
 } = require('./cyber-simple-english-activate');
 
@@ -20,8 +21,8 @@ const SKILL_DIR = path.resolve(__dirname, '..', '..', 'skills', 'cyber-simple-en
 // The session text goes into each session of each project. Codex cuts hook output at about 2,500 tokens.
 const MAX_START_CHARS = 700;
 
-function runHook(args, env) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '', ...env }, encoding: 'utf8' });
+function runHook(args, { input, ...env } = {}) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '', ...env }, input, encoding: 'utf8' });
 }
 
 test('skips an unreadable candidate and reads the next one', (t) => {
@@ -126,6 +127,58 @@ test('main() sends a table part as additionalContext when the skill loads', () =
   assert.ok(out.additionalContext.startsWith('CYBERSECURITY TERM TABLE, part 1 of'), out.additionalContext.slice(0, 80));
 });
 
+test('a skill load marks the session and removes the old marks', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const sessions = path.join(data, 'sessions');
+  recordSession(data, { session_id: 'old' });
+  const past = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  fs.utimesSync(path.join(sessions, 'old'), past, past);
+  recordSession(data, { session_id: 'abc-123' });
+  assert.deepEqual(fs.readdirSync(sessions), ['abc-123']);
+  for (const event of [null, {}, { session_id: '../escape' }, { session_id: 7 }]) {
+    recordSession(data, event);
+  }
+  recordSession('', { session_id: 'no-data-directory' });
+  recordSession(path.join(sessions, 'abc-123'), { session_id: 'data-directory-is-a-file' });
+  assert.deepEqual(fs.readdirSync(data), ['sessions']);
+  assert.deepEqual(fs.readdirSync(sessions), ['abc-123']);
+});
+
+test('an old entry that the cleanup cannot remove does not stop the cleanup', (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const sessions = path.join(data, 'sessions');
+  const past = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  fs.mkdirSync(path.join(sessions, 'a-directory'), { recursive: true });
+  fs.writeFileSync(path.join(sessions, 'old'), '');
+  for (const name of ['a-directory', 'old']) {
+    fs.utimesSync(path.join(sessions, name), past, past);
+  }
+  // readdirSync has no fixed order. Here the entry with no file and the directory come first.
+  t.mock.method(fs, 'readdirSync', () => ['no-file', 'a-directory', 'old', 'abc-123']);
+  recordSession(data, { session_id: 'abc-123' });
+  t.mock.restoreAll();
+  assert.deepEqual(fs.readdirSync(sessions).sort(), ['a-directory', 'abc-123']);
+});
+
+test('the file check and the reply check show no status message', () => {
+  // Their hook starts in each session, also where the checks are off.
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).hooks;
+  const checks = [hooks.PostToolUse.find((entry) => entry.matcher === 'Write|Edit|MultiEdit'), hooks.Stop[0]];
+  assert.deepEqual(checks.flatMap((entry) => entry.hooks.filter((h) => 'statusMessage' in h)), []);
+});
+
+test('main() marks the session only when the event loads this skill', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const load = (part, event) => runHook(['--cyber', part], { CLAUDE_PLUGIN_DATA: data, input: JSON.stringify(event) });
+  const skill = { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'cyber-simple-english:cyber-simple-english' } };
+  load('1', { ...skill, session_id: 'other-skill', tool_input: { skill: 'deploy' } });
+  load('2', { ...skill, session_id: 'part-2' });
+  assert.deepEqual(fs.readdirSync(data), []);
+  assert.equal(load('1', { ...skill, session_id: 'tool' }).status, 0);
+  load('1', { hook_event_name: 'UserPromptExpansion', command_name: 'cyber-simple-english:cyber-simple-english', session_id: 'command' });
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['command', 'tool']);
+});
+
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);
@@ -147,6 +200,9 @@ test('the OpenCode plugin checks a Markdown file after a write or an edit', asyn
   }
   assert.deepEqual(run('bash', { command: 'ls' }), [{ type: 'text', text: 'ok' }]);
   assert.deepEqual(run('write', { path: 'runbook.md' }, 'error'), [{ type: 'text', text: 'ok' }]);
+  process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'off';
+  assert.deepEqual(run('write', { path: 'runbook.md' }), [{ type: 'text', text: 'ok' }]);
+  delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
 });
 
 test('main() finds the skill under PLUGIN_ROOT (Codex)', () => {

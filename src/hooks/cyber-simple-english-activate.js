@@ -77,20 +77,56 @@ function cyberPart(pluginRoot, hookDirectory, number) {
   return `CYBERSECURITY TERM TABLE, part ${number} of ${parts.length}. Apply it when you write or check security text. You have the full table in these parts. Do not read the file.\n\n${part}`;
 }
 
-// The Skill tool names the skill in tool_input.skill, a typed command in
-// command_name. Plain stdout does not reach the model on PostToolUse, so the
-// part goes out as additionalContext.
-function cyberEvent(input, part) {
+// The event when it loads this skill, or null. The Skill tool names the skill
+// in tool_input.skill, a typed command in command_name.
+function skillEvent(input) {
   try {
     const event = JSON.parse(input);
     const name = (event.tool_input && event.tool_input.skill) || event.command_name || '';
-    if (part && /(^|[/:])cyber-simple-english$/.test(name)) {
-      return JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: part } });
+    return /(^|[/:])cyber-simple-english$/.test(name) ? event : null;
+  } catch (error) {
+    // No stdin or not an event.
+    return null;
+  }
+}
+
+// Plain stdout does not reach the model on PostToolUse, so the part goes out
+// as additionalContext.
+function cyberEvent(input, part) {
+  const event = skillEvent(input);
+  return event && part ? JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: part } }) : '';
+}
+
+// The file check and the reply check (lint_hook.py) run only in a session where
+// the skill loaded. The mark is an empty file with the name of the session id,
+// in the plugin's data directory, which Claude Code keeps across a resume and a
+// plugin update. A mark that no skill load renewed for SESSION_DAYS goes, so the
+// directory stays small. On an error there is no mark, and the checks stay off.
+const SESSION_DAYS = 30;
+
+function recordSession(dataDirectory, event) {
+  const id = event && event.session_id;
+  if (!dataDirectory || typeof id !== 'string' || !/^[\w-]+$/.test(id)) {
+    return;
+  }
+  const directory = path.join(dataDirectory, 'sessions');
+  try {
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, id), '');
+    const oldest = Date.now() - SESSION_DAYS * 24 * 60 * 60 * 1000;
+    for (const name of fs.readdirSync(directory)) {
+      const file = path.join(directory, name);
+      try {
+        if (fs.statSync(file).mtimeMs < oldest) {
+          fs.unlinkSync(file);
+        }
+      } catch (error) {
+        // This entry stays. The cleanup goes on with the next entry.
+      }
     }
   } catch (error) {
-    // No stdin or not an event: print nothing.
+    // The hook stays quiet. Without a mark, the checks stay off.
   }
-  return '';
 }
 
 function readFirstFile(list) {
@@ -109,7 +145,13 @@ function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--cyber') {
     // File descriptor 0 is stdin, which holds the hook event.
-    process.stdout.write(cyberEvent(readFirstFile([0]), cyberPart(pluginRoot, __dirname, Number(args[1]))));
+    const input = readFirstFile([0]);
+    const number = Number(args[1]);
+    if (number === 1) {
+      // The commands of one event run at the same time. Only this one makes the mark.
+      recordSession(process.env.CLAUDE_PLUGIN_DATA, skillEvent(input));
+    }
+    process.stdout.write(cyberEvent(input, cyberPart(pluginRoot, __dirname, number)));
     return;
   }
   process.stdout.write(sessionText(args.includes('--skill-pointer'), pluginRoot, __dirname));
@@ -126,5 +168,6 @@ module.exports = {
   cyberPart,
   cyberParts,
   readFirstFile,
+  recordSession,
   sessionText,
 };

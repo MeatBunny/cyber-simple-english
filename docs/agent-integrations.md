@@ -6,7 +6,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 
 | Agent | Skill | At session start | Security terms | Markdown check | Reply check |
 |---|---|---|---|---|---|
-| [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | Yes | Yes |
+| [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | After skill load | After skill load |
 | [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | No | No |
 | [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
@@ -34,7 +34,7 @@ The plugin includes these components.
 - A check of each reply
 - An output style
 
-The checks are advisory and block nothing.
+The checks are advisory and block nothing. They are off until the skill loads in a session. To run them in every session, set `CYBER_SIMPLE_ENGLISH_CHECKS=on`, for example in a project that holds only security documentation. To stop them, set `CYBER_SIMPLE_ENGLISH_CHECKS=off`.
 
 The output style is optional. Select it in `/config` under **Output style**, or add this line to `~/.claude/settings.json`. The short name does not resolve.
 
@@ -44,7 +44,7 @@ The output style is optional. Select it in `/config` under **Output style**, or 
 
 To exclude files from the file check, set `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` to a list of glob patterns for absolute paths. Separate the patterns with `:` (on Windows, with `;`). To stop the file check, set the variable to `*`. To enable the Strict STE checks in the file hook, set `CYBER_SIMPLE_ENGLISH_STRICT=1`. They count synonym rotation (`check`/`verify`/`confirm`/`validate`/`ensure`) and the perfect tenses.
 
-To verify the file check, ask the agent to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file. Look for a report after the write.
+To verify the file check, ask the agent to load the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file. Look for a report after the write.
 
 ## OpenAI Codex
 

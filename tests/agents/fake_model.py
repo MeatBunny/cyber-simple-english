@@ -12,6 +12,9 @@ The script: when the request offers a write-file tool (or Codex's apply_patch or
 exec_command) and the conversation has no tool result yet, the answer is one call
 of that tool.
 It writes out.md in the work directory with text that the project's linter flags.
+When the request also offers Claude Code's Skill tool, the first answer loads the
+cyber-simple-english skill and the write follows, because the checks of the
+Claude Code plugin run only after the skill loads.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -35,6 +38,7 @@ MODEL = "fake-model"
 NOTE = "# Note\n\nYou should simply leverage the robust tool, making it seamless.\n"
 FINAL = "Great question! I wrote out.md. I hope this helps!"
 SHORT = "Fake title"
+SKILL = "cyber-simple-english:cyber-simple-english"
 SECRET_HEADERS = {"authorization", "x-api-key", "cookie", "proxy-authorization"}
 
 
@@ -69,23 +73,27 @@ def tool_call(tools, workdir):
     return None
 
 
-def has_tool_result(body):
-    """True when the conversation holds a tool result, in any of the four protocols."""
+def tool_results(body):
+    """The number of tool results in the conversation, in any of the four protocols."""
+    count = sum("functionResponse" in p for c in body.get("contents") or [] for p in c.get("parts") or [])
     for m in (body.get("messages") or []) + (body.get("input") if isinstance(body.get("input"), list) else []):
-        if m.get("role") == "tool" or m.get("type") in ("function_call_output", "custom_tool_call_output"):
-            return True
         content = m.get("content")
-        if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
-            return True
-    return any("functionResponse" in p for c in body.get("contents") or [] for p in c.get("parts") or [])
+        if m.get("role") == "tool" or m.get("type") in ("function_call_output", "custom_tool_call_output"):
+            count += 1
+        elif isinstance(content, list):
+            count += sum(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+    return count
 
 
 def decide(body, workdir):
     """("tool", name, arguments), ("custom", name, input) or ("text", text)."""
-    answer = tool_call(body.get("tools"), workdir)
-    if not answer:
+    write = tool_call(body.get("tools"), workdir)
+    if not write:
         return ("text", SHORT)
-    return ("text", FINAL) if has_tool_result(body) else answer
+    skill = any(name == "Skill" and "skill" in props for name, kind, props in tool_specs(body.get("tools")))
+    steps = [("tool", "Skill", {"skill": SKILL})] * skill + [write]
+    done = tool_results(body)
+    return steps[done] if done < len(steps) else ("text", FINAL)
 
 
 def sse(events):
@@ -95,7 +103,7 @@ def sse(events):
 def anthropic(body, answer):
     usage = {"input_tokens": 10, "output_tokens": 10}
     if answer[0] == "tool":
-        block = {"type": "tool_use", "id": "toolu_fake_1", "name": answer[1], "input": answer[2]}
+        block = {"type": "tool_use", "id": f"toolu_fake_{tool_results(body) + 1}", "name": answer[1], "input": answer[2]}
         stop = "tool_use"
     else:
         block = {"type": "text", "text": answer[1]}
@@ -282,6 +290,15 @@ def self_test():
         assert events(text)[2]["delta"] == {"type": "text_delta", "text": FINAL}, text
         status, kind, text = call("/v1/messages", {"model": "m", "messages": [user]})
         assert kind == "application/json" and json.loads(text)["content"] == [{"type": "text", "text": SHORT}], text
+        claude_tools = [{"name": "Skill", "input_schema": {"properties": {"skill": {}, "args": {}}}}, claude_write]
+        loaded = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_fake_1", "content": "Launching skill"}]}
+        blocks = []
+        for messages in ([user], [user, loaded], [user, loaded, result]):
+            text = call("/v1/messages", {"model": "m", "tools": claude_tools, "messages": messages})[2]
+            blocks += json.loads(text)["content"]
+        assert blocks[0] == {"type": "tool_use", "id": "toolu_fake_1", "name": "Skill", "input": {"skill": SKILL}}, blocks[0]
+        assert (blocks[1]["id"], blocks[1]["name"], blocks[1]["input"]["content"]) == ("toolu_fake_2", "Write", NOTE), blocks[1]
+        assert blocks[2] == {"type": "text", "text": FINAL}, blocks[2]
         assert call("/v1/messages/count_tokens", {"messages": [user]})[0] == 200
         assert call("/api/hello", method="HEAD")[0] == 200
 
@@ -336,7 +353,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 21, len(lines)
+        assert len(lines) == 24, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

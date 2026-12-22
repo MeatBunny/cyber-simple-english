@@ -4,8 +4,13 @@
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
 # headless prompt, and checks what reached the fake. Never run it on a workstation.
+# Exit status: 0 every check passed, 1 a check failed, 2 the run broke.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
+
+# A stop before the last line is a broken run, not a failed check.
+finished=0 fake=
+trap '{ [ -z "$fake" ] || kill "$fake"; } && [ $finished = 1 ] || exit 2' EXIT
 
 agent=${1:?usage: run.sh claude|opencode|codex|gemini|copilot|goose|agy}
 tree=$(cd "$(dirname "$0")/../.." && pwd)
@@ -210,7 +215,6 @@ find "$home" -path "$home/.npm" -prune -o -path "$home/.local/lib" -prune -o -pr
 
 python3 "$tree/tests/agents/fake_model.py" --port "$port" --log "$log" --workdir "$work" &
 fake=$!
-trap 'kill $fake' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$url/" && break; sleep 0.1; done
 
 uid=$(id -u "$user")
@@ -316,4 +320,5 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
 esac
 
 echo "$( [ $fails = 0 ] && echo PASS || echo FAIL ) $agent" | tee -a "$results/assertions.txt"
+finished=1
 exit $fails

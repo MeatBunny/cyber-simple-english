@@ -65,7 +65,7 @@ The [reply runner](run_reply_bench.py) uses [chat scenarios](reply_scenarios.jso
 
 - `baseline` adds no text.
 - `skill` is Claude Code after the skill loads. It adds the session-start text of the hook, `SKILL.md`, and the term table in the parts that the hook sends.
-- `rules` is Antigravity and OpenCode. It adds the rule block in `rules/AGENTS.md`.
+- `rules` is a tool with no skill support. It adds the rule block of `prompts/system-prompt.md`, without the title and the word-budget version of that file.
 
 The runner needs Node.js, because it gets the hook text from the hook script. It appends each text to the system prompt of `claude -p`. A real session gets the same text from a hook or from the Skill tool. To compare another text, such as an older rule file, add `--skill label=path`. The runner appends that whole file.
 
@@ -81,8 +81,8 @@ python3 evals/run_control_bench.py --out "$results/control" --report-only
 The [control runner](run_control_bench.py) measures side effects. The [control scenarios](control_scenarios.json) are not security writing. They include a short code question, a casual question, and a simple explanation. They also include a table that the user asks for, headers that the user names, and a design note with RFC 2119 key words. Two prompts hold the words "strict mode" and "compliance", for TypeScript and for SOC 2. The runner compares three conditions.
 
 - `baseline` adds no text.
-- `hook` is Claude Code at session start. It adds the text that the session hook prints.
-- `rules` is Antigravity and OpenCode. It adds the rule block in `rules/AGENTS.md`.
+- `hook` is Claude Code at session start. It adds the text that the session hook prints. The session text of Codex, Antigravity, and OpenCode starts with the same sentences, and no condition adds it.
+- `rules` is a tool with no skill support. It adds the rule block of `prompts/system-prompt.md`, which such a tool loads in every session.
 
 Each scenario lists the facts of a correct reply as regular expressions, and the format that the user asked for. The scores need no model. For each reply, the runner counts the facts, looks for the requested table or headers, and counts the words. It also counts signs of the security rules, such as "ASD-STE100" or "No tool guarantees compliance".
 

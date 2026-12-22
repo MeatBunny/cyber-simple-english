@@ -111,14 +111,15 @@ class ScenarioFileTests(unittest.TestCase):
 
 
 class RunTests(unittest.TestCase):
-    def test_conditions_are_the_hook_text_and_the_rule_file(self):
+    def test_conditions_are_the_hook_text_and_the_rule_block(self):
         conds, _ = run_reply_bench.conditions("hook", "rules")
 
         self.assertEqual(list(conds), ["baseline", "hook", "rules"])
         self.assertIsNone(conds["baseline"])
         self.assertEqual(conds["hook"], run_reply_bench.hook("--skill-pointer"))
         self.assertIn("The cyber-simple-english skill is installed.", conds["hook"])
-        self.assertEqual(conds["rules"], (run_reply_bench.ROOT / "rules" / "AGENTS.md").read_text())
+        self.assertIn("Two registers, each with its own rules.", conds["rules"])
+        self.assertNotIn("Standalone system prompt", conds["rules"])
 
     def test_report_from_saved_replies_names_the_lost_table(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -133,7 +134,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(len(saved), 3)
         self.assertIn("rules     db-table       facts=3/3 format=no signs=0", report.getvalue())
         self.assertIn("- rules db-table: no tables", report.getvalue())
-        self.assertIn("rules: Antigravity and OpenCode", report.getvalue())
+        self.assertIn("rules: A tool with no skill support", report.getvalue())
 
 
 if __name__ == "__main__":

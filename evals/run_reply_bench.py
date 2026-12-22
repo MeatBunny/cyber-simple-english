@@ -9,7 +9,7 @@ bullets, contractions, and whether the first sentence holds a filler opener.
 Each condition appends the text that a real install loads (see ARMS):
   baseline  no text
   skill     Claude Code after the skill loads
-  rules     Antigravity and OpenCode
+  rules     a tool with no skill support
 Each --skill label=path adds a condition that appends that whole file, for
 example an older rule text.
 
@@ -26,12 +26,13 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import check_numbers  # noqa: E402
 import ste_lint  # noqa: E402
 
 ROOT = HERE.parent
 HOOK = ROOT / "src" / "hooks" / "cyber-simple-english-activate.js"
 SKILL = ROOT / "skills" / "cyber-simple-english" / "SKILL.md"
-RULES = ROOT / "rules" / "AGENTS.md"
+PROMPT = ROOT / "prompts" / "system-prompt.md"
 # The event has no session ID, so the hook makes no session file.
 SKILL_EVENT = json.dumps({"hook_event_name": "PostToolUse", "tool_input": {"skill": "cyber-simple-english"}})
 
@@ -71,7 +72,7 @@ ARMS = {
     "hook": ("Claude Code at session start: the text that the session hook prints", lambda: hook("--skill-pointer")),
     "skill": ("Claude Code after the skill loads: the session-start text of the hook, the file SKILL.md, "
               "and the term table in the parts that the hook sends", skill_text),
-    "rules": ("Antigravity and OpenCode: the rule block in rules/AGENTS.md", RULES.read_text),
+    "rules": ("A tool with no skill support: the rule block of prompts/system-prompt.md", lambda: check_numbers.rule_block(PROMPT.read_text())),
 }
 
 

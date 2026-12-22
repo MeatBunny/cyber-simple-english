@@ -10,7 +10,7 @@ Each condition appends the text that a real install loads in every session
 (see run_reply_bench.ARMS):
   baseline  no text
   hook      Claude Code at session start
-  rules     Antigravity and OpenCode
+  rules     a tool with no skill support
 
     python3 evals/run_control_bench.py --out evals/results/control-run
 """

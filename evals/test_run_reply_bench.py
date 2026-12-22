@@ -35,8 +35,12 @@ class ArmTextTests(unittest.TestCase):
         missing = [line for line in TERMS.read_text().splitlines() if line not in text]
         self.assertEqual(missing, [])
 
-    def test_rules_arm_is_the_rule_file(self):
-        self.assertEqual(self.conds["rules"], (ROOT / "rules" / "AGENTS.md").read_text())
+    def test_rules_arm_is_the_rule_block_of_the_prompt_file(self):
+        text = self.conds["rules"]
+
+        self.assertIn(f"\n---\n\n{text}\n\n---\n", (ROOT / "prompts" / "system-prompt.md").read_text())
+        self.assertTrue(text.startswith("These rules are for cybersecurity documentation"))
+        self.assertIn("THE REPLY", text)
 
     def test_no_arm_holds_the_title_or_the_short_variant_of_the_prompt_file(self):
         for text in (self.conds["skill"], self.conds["rules"]):
@@ -46,7 +50,7 @@ class ArmTextTests(unittest.TestCase):
     def test_each_arm_has_a_description(self):
         self.assertEqual(list(self.what), ["baseline", "skill", "rules"])
         self.assertIn("Claude Code", self.what["skill"])
-        self.assertIn("rules/AGENTS.md", self.what["rules"])
+        self.assertIn("prompts/system-prompt.md", self.what["rules"])
 
 
 if __name__ == "__main__":

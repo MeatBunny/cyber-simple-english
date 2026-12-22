@@ -57,6 +57,8 @@ has() { grep -qF -- "$1" "$2"; }
 not() { ! "$@"; }
 # One sentence of the rule block. The skill and the term table do not hold it.
 rule_block="Two registers, each with its own rules."
+# The text that Antigravity and OpenCode load in each session.
+note=$(cat "$tree/rules/AGENTS.md")
 
 # True when a request carries the text in the message that returns a tool result (an
 # Anthropic tool_result block or an OpenAI tool message) or in a message after it.
@@ -117,6 +119,7 @@ case $agent in
     { as_user opencode --help; as_user opencode run --help; } >"$results/help.txt" 2>&1
     # OPENCODE_DISABLE_MODELS_FETCH is not in the docs: record if the binary knows it.
     grep -c -a OPENCODE_DISABLE_MODELS_FETCH "$(readlink -f "$home/.opencode/bin/opencode")" >"$results/models-fetch-knob.txt" || [ $? = 1 ]
+    skills_add opencode >>"$results/install.txt" 2>&1
     put .config/opencode/opencode.json <<EOF
 {
   "\$schema": "https://opencode.ai/config.json",
@@ -287,7 +290,10 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     ;;
   opencode)
     check "the lint finding reaches the model with or after the write's tool result" after_tool_result "cyber-simple-english: out.md has"
-    check "the rules reached the system prompt" in_request system "Modals: can, will, must."
+    check "the text of rules/AGENTS.md reached the system prompt" in_request system "$note"
+    check "no request carries the rule block" not in_request any "$rule_block"
+    # OpenCode lists a skill by its ID, its name and its description.
+    check "the skill is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
     ;;
   codex)
     check "the SessionStart text reached the model as developer context" \
@@ -301,10 +307,12 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"
     ;;
   agy)
-    check "the rule block is in the system prompt" in_request system "Modals: can, will, must."
+    check "the text of rules/AGENTS.md is in the system prompt" in_request system "$note"
+    check "no request carries the rule block" not in_request any "$rule_block"
     check "the term table is a conditional rule, by its path and description" \
       in_request system "/rules/cyber-terms.md: The cybersecurity term table. Read it before you write or check security text."
-    check "the skill is listed in a request" in_request any "cyber-simple-english" "$skill_desc"
+    # Antigravity lists a skill by its name, the path of its SKILL.md and its description.
+    check "the skill is listed in a request" in_request system "/skills/cyber-simple-english/SKILL.md): $skill_desc"
     ;;
 esac
 

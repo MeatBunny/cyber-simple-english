@@ -11,8 +11,9 @@ const path = require('node:path');
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
 // A change to the hook needs a new trust review.
-// Antigravity gets the rules from rules/ and has no file check: its PostToolUse
-// hook cannot return text to the model.
+// Antigravity and OpenCode get the same sentences from rules/AGENTS.md, and
+// evals/check_numbers.py compares the two texts. Antigravity has no file check:
+// its PostToolUse hook cannot return text to the model.
 //
 // Claude Code caps hook stdout at 10,000 characters. Anything above that is
 // written to a file and replaced by a preview, which defeats the hook.

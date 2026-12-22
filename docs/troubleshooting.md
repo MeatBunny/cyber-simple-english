@@ -11,7 +11,7 @@ First check whether your installation includes a session hook. A ZIP or skills C
 | Claude Code does not load the skill | Check the plugin list and run `node --version` in the environment that starts the agent. Enable the plugin, then start a new session. The rules load with the skill, not at session start. |
 | Codex skips the hook | Open `/hooks` in an interactive session. Review the command before you grant trust. Check the status before you use `codex exec`. |
 | Gemini CLI, Copilot CLI, or Goose cannot find the skill | Run the [skills installer](agent-integrations.md#gemini-cli-github-copilot-cli-goose) for the missing target. Look for the skill in that agent's skill list. |
-| OpenCode loads only the general rules | Check the `instructions` entry. Install the skill separately for the security terms and reference files. |
+| OpenCode applies no rules | The `instructions` entry loads only a short text about the skill. Run the [skills installer](agent-integrations.md#opencode) and select OpenCode. Then restart OpenCode. |
 | Antigravity shows no term table on startup | The rule loads for security text. Check that both rules are present and request a security rewrite. |
 | Claude Code cannot find the output style | Use the [full style name](agent-integrations.md#claude-code) in the configuration. Check the selected style in `/config`. |
 

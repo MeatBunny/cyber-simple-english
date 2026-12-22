@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Check that the copies of the rule block and the version strings agree.
+"""Check that the copies of the rule block, the session text and the version strings agree.
 
 Run it before you push. CI runs it on every push and pull request.
 
     python3 evals/check_numbers.py            # exit 1 on a mismatch
 
 Checks:
-- The rule block: prompts/system-prompt.md, rules/AGENTS.md, and output-styles/cyber-simple-english.md
-  carry the same text, rules/AGENTS.md adds one last line, and SKILL.md carries the same reply rules.
+- The rule block: prompts/system-prompt.md and output-styles/cyber-simple-english.md carry the
+  same text, and SKILL.md carries the same reply rules.
+- The session text: rules/AGENTS.md, which Antigravity and OpenCode load in each session, starts
+  with the sentences that the hook script sends to Claude Code and Codex. It holds no rule block.
 - rules/cyber-terms.md is a copy of the term table in the skill, after its frontmatter.
   The frontmatter `trigger: model_decision` makes Antigravity load the rule only for a task
   that matches its description. Without a valid trigger, Antigravity drops the rule.
@@ -23,6 +25,10 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TERMS_FRONTMATTER = ('---\ntrigger: model_decision\n'
                      'description: "The cybersecurity term table. Read it before you write or check security text."\n---\n\n')
+HOOK = ROOT / "src" / "hooks" / "cyber-simple-english-activate.js"
+# Each session text goes on with this clause. Its end says how that agent loads the skill.
+BEFORE = "Before the agent writes, rewrites, or checks security text, it "
+MAX_START_CHARS = 700  # the limit of the hook text in cyber-simple-english-activate.test.js
 problems = []
 
 
@@ -36,9 +42,6 @@ def sync():
     prompt = rule_block((ROOT / "prompts" / "system-prompt.md").read_text(encoding="utf-8"))
     style = (ROOT / "output-styles" / "cyber-simple-english.md").read_text(encoding="utf-8")
     style = re.sub(r"^---\n.*?\n---\n", "", style, count=1, flags=re.S).strip()
-    rule = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
-    if not rule.startswith(prompt):
-        problems.append("rules/AGENTS.md (the Antigravity rule) does not start with the rule block of prompts/system-prompt.md")
     table = (ROOT / "skills" / "cyber-simple-english" / "references" / "cyber-terms.md").read_text(encoding="utf-8")
     copy = (ROOT / "rules" / "cyber-terms.md").read_text(encoding="utf-8")
     if copy != TERMS_FRONTMATTER + table:
@@ -55,6 +58,19 @@ def sync():
                 problems.append(f"{name} lacks the rule phrase {phrase!r}")
 
 
+def session_text():
+    hook = HOOK.read_text(encoding="utf-8")
+    about = re.search(r"const ABOUT = '([^']+)'", hook).group(1)
+    text = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+    if not text.startswith(f"{about} {BEFORE}"):
+        problems.append("rules/AGENTS.md (the session text of Antigravity and OpenCode) does not start with ABOUT in "
+                        f"src/hooks/cyber-simple-english-activate.js and then {BEFORE!r}")
+    if hook.count(f"${{ABOUT}} {BEFORE}") != 2:
+        problems.append(f"the Claude Code text and the Codex text in the hook script do not both go on with {BEFORE!r}")
+    if len(text) > MAX_START_CHARS:
+        problems.append(f"rules/AGENTS.md has {len(text)} characters. It loads in each session, so the limit is {MAX_START_CHARS}.")
+
+
 def versions():
     v = {}
     v["SKILL.md"] = re.search(r'version: "([^"]+)"', (ROOT / "skills/cyber-simple-english/SKILL.md").read_text()).group(1)
@@ -67,13 +83,14 @@ def versions():
 
 def main():
     sync()
+    session_text()
     versions()
     if problems:
         print("MISMATCH")
         for p in problems:
             print(" -", p)
         return 1
-    print("check_numbers OK: the rule block copies and the version strings agree")
+    print("check_numbers OK: the rule block copies, the session texts and the version strings agree")
     return 0
 
 

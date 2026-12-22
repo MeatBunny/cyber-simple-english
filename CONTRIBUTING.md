@@ -3,7 +3,7 @@
 Use an issue for a question or a bug. Pull requests are welcome.
 
 - Before you push, run the six commands in [check.yml](.github/workflows/check.yml).
-- The rule block, the term table, and the version each have copies in more than one file. The start of `evals/check_numbers.py` lists the copies. Change all copies together.
+- The rule block, the session text, the term table, and the version each have copies in more than one file. The start of `evals/check_numbers.py` lists the copies. Change all copies together.
 - If an agent wrote the code, say so in the pull request.
 - Do not put attribution trailers on commits or pull requests.
 - A change to a row of the term table ([cyber-terms.md](skills/cyber-simple-english/references/cyber-terms.md)) needs the approval of the maintainer.
@@ -23,8 +23,9 @@ For a new row in the term table, record these items in the pull request:
 
 | Change | Files to keep together |
 |---|---|
-| Session rules | [System prompt](prompts/system-prompt.md), [agent rules](rules/AGENTS.md), [output style](output-styles/cyber-simple-english.md). Keep the extra instruction at the end of the agent rules. |
-| Reply rules | Update the session rules and the reply section of [SKILL.md](skills/cyber-simple-english/SKILL.md). |
+| Rule block | [System prompt](prompts/system-prompt.md), [output style](output-styles/cyber-simple-english.md). |
+| Session text | The `ABOUT` sentences in the [hook script](src/hooks/cyber-simple-english-activate.js) and the [text for Antigravity and OpenCode](rules/AGENTS.md). Each text ends with the way that its agent loads the skill. |
+| Reply rules | Update the rule block and the reply section of [SKILL.md](skills/cyber-simple-english/SKILL.md). |
 | Term table | Copy the [skill reference](skills/cyber-simple-english/references/cyber-terms.md) into [the conditional rule](rules/cyber-terms.md). Keep its front matter. |
 | Version | Update the skill, [Claude plugin](.claude-plugin/plugin.json), [Claude marketplace](.claude-plugin/marketplace.json), [Codex plugin](.codex-plugin/plugin.json), and [Antigravity plugin](.antigravity-plugin/plugin.json). |
 

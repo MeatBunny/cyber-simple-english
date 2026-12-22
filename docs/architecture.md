@@ -8,7 +8,7 @@ The agent writes the text. The [skill](../skills/cyber-simple-english/SKILL.md) 
 Session start                         User request
       |                                    |
       v                                    v
-Hook text or instructions            Skill and references
+Short text about the skill           Skill and references
       |                                    |
       +---------------> Agent <------------+
                           |
@@ -27,9 +27,11 @@ At session start, the [Claude Code](../.claude-plugin/plugin.json) and [Codex](.
 
 - Claude Code loads the skill through the Skill tool or a slash command. The hooks then send the term table in sections on `PostToolUse` or `UserPromptExpansion`. Each event has four part requests. An unused part returns no text. Each part stays below the Claude Code cap of 10,000 characters for the output of one hook.
 - The Codex text gives the absolute path of the skill directory. For security text, the agent reads `SKILL.md` and the term table in that directory. If the script does not find the skill, it prints nothing. The hook runs on startup, resume, clear, compaction, and fork after trust approval.
-- Antigravity loads [the general rules](../rules/AGENTS.md) automatically and selects [the term table](../rules/cyber-terms.md) by task.
-- OpenCode reads the configured instructions. Its [plugin](../src/opencode/index.js) runs the file check after a write or an edit.
-- With a skill-only installation, the agent reads the references on demand. The installation includes no event hooks.
+- Antigravity loads [a short text](../rules/AGENTS.md) as a rule that is always on. The text starts with the same sentences as the hook text, and `evals/check_numbers.py` compares the two. For security text, the agent reads `SKILL.md` from its list of skills. Antigravity selects [the term table](../rules/cyber-terms.md), a second rule, by task.
+- OpenCode reads the same short text from the configured instructions. The agent loads the skill with the `skill` tool, and `SKILL.md` tells the agent to read the term table. The OpenCode [plugin](../src/opencode/index.js) runs the file check after a write or an edit.
+- With a skill-only installation, the agent gets only its list of skills at session start. The agent reads the references on demand. The installation includes no event hooks.
+
+No installation loads the rule block on its own. The rule block is in [the standalone prompt](../prompts/system-prompt.md) for a tool with no skill support. It is also in [the output style](../output-styles/cyber-simple-english.md) that a Claude Code user selects.
 
 ## When the checks run
 

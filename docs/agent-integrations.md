@@ -11,8 +11,8 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
-| [OpenCode](#opencode) | Optional | Rules from instructions | Skill reference | Optional | No |
-| [Google Antigravity](#google-antigravity) | Included | Rules, always on | Conditional rule | No | No |
+| [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | Optional | No |
+| [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | No | No |
 
 The table describes the integrations in this repository. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) start each agent in the table and check what reaches the model. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
 
@@ -77,7 +77,15 @@ Select each target agent in the installer. Check its skill list for `cyber-simpl
 
 These steps are for OpenCode 2. The project does not support OpenCode 1.
 
-Add this URL to the `instructions` array of `opencode.json`. OpenCode then loads the rules in each session.
+Install the skill first, because the rules load with the skill. Install Node.js 22.20 or later with `npx`. Run the installer and select OpenCode.
+
+```
+npx skills add MeatBunny/cyber-simple-english -g
+```
+
+The installer puts the skill in `~/.agents/skills/cyber-simple-english`. OpenCode reads that directory and shows the skill to the agent in each session.
+
+Then add this URL to the `instructions` array of `opencode.json`. OpenCode then loads a short text in each session. The text says that the skill is installed. It also says that the agent loads the skill before it writes, rewrites, or checks security text.
 
 ```json
 {
@@ -87,7 +95,7 @@ Add this URL to the `instructions` array of `opencode.json`. OpenCode then loads
 }
 ```
 
-The URL does not install the skill. The skill holds the term table, the check mode, and the reference files. To install it, also run the `npx skills add` command above.
+The text holds no rules. Without the skill, the agent gets no rules.
 
 For the optional file check, install Python 3 and clone the repository.
 
@@ -115,7 +123,7 @@ Restart OpenCode. Try the rewrite below. If you enabled the plugin, also run the
 agy plugin install https://github.com/MeatBunny/cyber-simple-english
 ```
 
-The plugin installs the skill and two rules. The rule block is always on. The term table is a rule that the agent reads only for security text.
+The plugin installs the skill and two Antigravity rules. One rule is a short text that is always on. It says that the skill is installed and that the agent loads the skill for security text. The writing rules arrive with the skill. The other rule is the term table, which the agent reads only for security text.
 
 Check the installed plugin for both rules. Try the rewrite below with a security term such as `blocklist`.
 

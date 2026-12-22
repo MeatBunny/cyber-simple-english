@@ -39,9 +39,8 @@ as_user() {
 }
 # Writes stdin to a file in the test home, owned by the test user.
 put() {
-  install -d -o "$user" -g "$user" "$(dirname "$home/$1")"
-  cat >"$home/$1"
-  chown "$user:" "$home/$1"
+  as_user mkdir -p "$(dirname "$home/$1")"
+  as_user tee "$home/$1" >/dev/null
 }
 npm_install() { as_user npm install -g --prefix "$home/.local" "$@"; }
 skills_add() { as_user env DISABLE_TELEMETRY=1 npx -y skills add "$tree" -g -y -a "$1"; }

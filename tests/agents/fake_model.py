@@ -14,7 +14,9 @@ of that tool.
 It writes out.md in the work directory with text that the project's linter flags.
 When the request also offers Claude Code's Skill tool, the first answer loads the
 cyber-simple-english skill and the write follows, because the checks of the
-Claude Code plugin run only after the skill loads.
+Claude Code plugin run only after the skill loads. Codex has no Skill tool: when
+its session text names the skill directory, the first answer is a shell command
+that reads SKILL.md there, and the write is an apply_patch call.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -66,10 +68,11 @@ def tool_call(tools, workdir):
     for name, kind, props in tool_specs(tools):
         if name == "apply_patch":
             return ("custom", name, PATCH) if kind == "custom" else ("tool", name, {next(iter(props), "input"): PATCH})
-    # Codex offers neither for a model it does not know, only a shell command tool.
+    # Codex offers neither for a model it does not know, only a shell command tool. Its instructions tell
+    # that model to edit files with apply_patch, and Codex runs the patch of such a command as an apply_patch call.
     for name, kind, props in tool_specs(tools):
         if name == "exec_command" and "cmd" in props:
-            return ("tool", name, {"cmd": f"printf %s {shlex.quote(NOTE)} > {shlex.quote(str(pathlib.Path(workdir, 'out.md')))}"})
+            return ("tool", name, {"cmd": f"apply_patch <<'PATCH'\n{PATCH}PATCH"})
     return None
 
 
@@ -90,8 +93,13 @@ def decide(body, workdir):
     write = tool_call(body.get("tools"), workdir)
     if not write:
         return ("text", SHORT)
-    skill = any(name == "Skill" and "skill" in props for name, kind, props in tool_specs(body.get("tools")))
+    specs = list(tool_specs(body.get("tools")))
+    skill = any(name == "Skill" and "skill" in props for name, kind, props in specs)
     steps = [("tool", "Skill", {"skill": SKILL})] * skill + [write]
+    # The session text of the Codex hook names the skill directory.
+    directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
+    if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
+        steps.insert(0, ("tool", "exec_command", {"cmd": f"cat {shlex.quote(directory.group(1) + '/SKILL.md')}"}))
     done = tool_results(body)
     return steps[done] if done < len(steps) else ("text", FINAL)
 
@@ -149,13 +157,14 @@ def responses(body, answer):
              "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 20}
     base = {"id": "resp_fake", "object": "response", "created_at": 0, "model": body.get("model", MODEL)}
     ref = {"output_index": 0, "item_id": "item_fake"}
+    call_id = f"call_fake_{tool_results(body) + 1}"
     if answer[0] == "tool":
-        item = {"type": "function_call", "id": "item_fake", "call_id": "call_fake_1", "name": answer[1], "arguments": json.dumps(answer[2])}
+        item = {"type": "function_call", "id": "item_fake", "call_id": call_id, "name": answer[1], "arguments": json.dumps(answer[2])}
         added, value = {**item, "arguments": ""}, item["arguments"]
         middle = [{"type": "response.function_call_arguments.delta", **ref, "delta": value},
                   {"type": "response.function_call_arguments.done", **ref, "arguments": value}]
     elif answer[0] == "custom":
-        item = {"type": "custom_tool_call", "id": "item_fake", "call_id": "call_fake_1", "name": answer[1], "input": answer[2]}
+        item = {"type": "custom_tool_call", "id": "item_fake", "call_id": call_id, "name": answer[1], "input": answer[2]}
         added, value = {**item, "input": ""}, item["input"]
         middle = [{"type": "response.custom_tool_call_input.delta", **ref, "delta": value},
                   {"type": "response.custom_tool_call_input.done", **ref, "input": value}]
@@ -252,7 +261,6 @@ def serve(port, log, workdir):
 
 
 def self_test():
-    import subprocess
     import tempfile
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent / "evals"))
     import ste_lint
@@ -332,9 +340,18 @@ def self_test():
         assert evs[3]["delta"] == FINAL and evs[-1]["response"]["output"][0]["content"][0]["text"] == FINAL, evs
         shell = {"type": "function", "name": "exec_command", "parameters": {"properties": {"cmd": {}, "workdir": {}}}}
         evs = events(call("/v1/responses", {"model": MODEL, "stream": True, "tools": [shell], "input": [user]})[2])
-        cmd = json.loads(evs[4]["item"]["arguments"])["cmd"]
-        subprocess.run(["sh", "-c", cmd.replace("/work/out.md", str(pathlib.Path(d, "out.md")))], check=True)
-        assert pathlib.Path(d, "out.md").read_text(encoding="utf-8") == NOTE, cmd
+        assert json.loads(evs[4]["item"]["arguments"]) == {"cmd": "apply_patch <<'PATCH'\n" + PATCH + "PATCH"}, evs[4]
+        hook = {"role": "developer", "content": [{"type": "input_text", "text": "Before the agent writes, rewrites, or checks security"
+                                                  " text, it reads two files in /plugin/skills/cyber-simple-english: SKILL.md, then"
+                                                  " references/cyber-terms.md."}]}
+        items = []
+        for outputs in range(3):
+            results = [{"type": "function_call_output", "call_id": f"call_fake_{n + 1}", "output": "ok"} for n in range(outputs)]
+            text = call("/v1/responses", {"model": MODEL, "tools": [shell], "input": [hook, user, *results]})[2]
+            items += json.loads(text)["output"]
+        assert (items[0]["call_id"], json.loads(items[0]["arguments"])) == ("call_fake_1", {"cmd": "cat /plugin/skills/cyber-simple-english/SKILL.md"}), items[0]
+        assert (items[1]["call_id"], json.loads(items[1]["arguments"])["cmd"][:11]) == ("call_fake_2", "apply_patch"), items[1]
+        assert items[2]["content"][0]["text"] == FINAL, items[2]
         status, kind, text = call("/v1/responses", {"model": MODEL, "input": "Hi"})
         assert json.loads(text)["output"][0]["content"][0]["text"] == SHORT, text
 
@@ -353,7 +370,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 24, len(lines)
+        assert len(lines) == 27, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

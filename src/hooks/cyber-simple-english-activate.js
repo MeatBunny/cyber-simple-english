@@ -6,7 +6,8 @@ const path = require('node:path');
 // SessionStart hook of the Claude Code and Codex plugins. It says that the skill
 // is installed and when the agent loads it. The rules arrive with the skill. In
 // Claude Code, the hook also sends the term table when the skill loads (see
-// "--cyber" below).
+// "--cyber" below). In both, it marks the session where the skill loads (see
+// "--skill-read" for Codex).
 //
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
@@ -98,11 +99,25 @@ function cyberEvent(input, part) {
   return event && part ? JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: part } }) : '';
 }
 
+// Codex has no Skill tool. Its agent loads the skill when a shell command reads
+// SKILL.md, and PostToolUse gives that command in tool_input.command.
+// ponytail: each command that names the file counts, also one that fails. Read tool_response if that marks a wrong session.
+function skillRead(input) {
+  try {
+    const event = JSON.parse(input);
+    return /(^|[\s/'"=])cyber-simple-english\/SKILL\.md/.test(event.tool_input.command) ? event : null;
+  } catch (error) {
+    // No stdin or not an event.
+    return null;
+  }
+}
+
 // The file check and the reply check (lint_hook.py) run only in a session where
 // the skill loaded. The mark is an empty file with the name of the session id,
 // in the plugin's data directory, which Claude Code keeps across a resume and a
-// plugin update. A mark that no skill load renewed for SESSION_DAYS goes, so the
-// directory stays small. On an error there is no mark, and the checks stay off.
+// plugin update. Codex gives its own data directory under the same name. A mark
+// that no skill load renewed for SESSION_DAYS goes, so the directory stays
+// small. On an error there is no mark, and the checks stay off.
 const SESSION_DAYS = 30;
 
 function recordSession(dataDirectory, event) {
@@ -155,6 +170,10 @@ function main() {
     process.stdout.write(cyberEvent(input, cyberPart(pluginRoot, __dirname, number)));
     return;
   }
+  if (args[0] === '--skill-read') {
+    recordSession(process.env.CLAUDE_PLUGIN_DATA, skillRead(readFirstFile([0])));
+    return;
+  }
   process.stdout.write(sessionText(args.includes('--skill-pointer'), pluginRoot, __dirname));
 }
 
@@ -171,4 +190,5 @@ module.exports = {
   readFirstFile,
   recordSession,
   sessionText,
+  skillRead,
 };

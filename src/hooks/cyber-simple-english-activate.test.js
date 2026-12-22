@@ -14,6 +14,7 @@ const {
   readFirstFile,
   recordSession,
   sessionText,
+  skillRead,
 } = require('./cyber-simple-english-activate');
 
 const SCRIPT = path.join(__dirname, 'cyber-simple-english-activate.js');
@@ -177,6 +178,37 @@ test('main() marks the session only when the event loads this skill', () => {
   assert.equal(load('1', { ...skill, session_id: 'tool' }).status, 0);
   load('1', { hook_event_name: 'UserPromptExpansion', command_name: 'cyber-simple-english:cyber-simple-english', session_id: 'command' });
   assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['command', 'tool']);
+});
+
+test('a Codex shell command that reads SKILL.md of this skill marks the session', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const bash = (command, session) => ({ hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: session, tool_input: { command } });
+  const read = (event) => runHook(['--skill-read'], { CLAUDE_PLUGIN_DATA: data, input: JSON.stringify(event) });
+  for (const command of ['ls', 'cat README.md', 'cat /plugins/x/skills/other-skill/SKILL.md', 'cat /skills/not-cyber-simple-english/SKILL.md', 'ls /skills/cyber-simple-english']) {
+    assert.equal(skillRead(JSON.stringify(bash(command, 'none'))), null, command);
+    read(bash(command, 'none'));
+  }
+  for (const input of ['', 'not json', '{}', '{"tool_input": "text"}', '{"tool_input": {"command": 7}}']) {
+    assert.equal(skillRead(input), null, input);
+    assert.deepEqual([read(input).status, read(input).stdout], [0, '']);
+  }
+  assert.deepEqual(fs.readdirSync(data), []);
+  const out = read(bash(`cat ${SKILL_DIR}/SKILL.md`, 'absolute'));
+  assert.deepEqual([out.status, out.stdout, out.stderr], [0, '', '']);
+  read(bash("sed -n '1,200p' 'skills/cyber-simple-english/SKILL.md'", 'relative'));
+  read(bash(`cat ${SKILL_DIR}/SKILL.md`, '../escape'));
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['absolute', 'relative']);
+});
+
+test('the Codex plugin marks the session after a shell command and checks a file after a patch', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
+  // Codex names a shell command Bash and a file edit apply_patch in the hook input.
+  const commands = (tool) => hooks.PostToolUse.filter((entry) => new RegExp(entry.matcher).test(tool)).flatMap((entry) => entry.hooks.map((h) => h.command));
+  assert.deepEqual(commands('Bash'), ['if [ -n "${PLUGIN_ROOT}" ]; then node "${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js" --skill-read; fi']);
+  assert.deepEqual(commands('apply_patch'), ['if [ -n "${PLUGIN_ROOT}" ]; then python3 "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi']);
+  assert.deepEqual(commands('mcp__fs__read'), []);
+  // These hooks start in each session, also where the checks are off.
+  assert.deepEqual(hooks.PostToolUse.flatMap((entry) => entry.hooks.filter((h) => 'statusMessage' in h)), []);
 });
 
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {

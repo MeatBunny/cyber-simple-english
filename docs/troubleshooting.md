@@ -9,7 +9,7 @@ First check whether your installation includes a session hook. A ZIP or skills C
 | Symptom | Check and recovery |
 |---|---|
 | Claude Code does not load the skill | Check the plugin list and run `node --version` in the environment that starts the agent. Enable the plugin, then start a new session. The rules load with the skill, not at session start. |
-| Codex skips the hook | Open `/hooks` in an interactive session. Review the command before you grant trust. Check the status before you use `codex exec`. |
+| Codex skips a hook | Open `/hooks` in an interactive session. Review each command before you grant trust. A plugin update that changes a hook needs a new review. Check the status before you use `codex exec`. |
 | Gemini CLI, Copilot CLI, or Goose cannot find the skill | Run the [skills installer](agent-integrations.md#gemini-cli-github-copilot-cli-goose) for the missing target. Look for the skill in that agent's skill list. |
 | OpenCode applies no rules | The `instructions` entry loads only a short text about the skill. Run the [skills installer](agent-integrations.md#opencode) and select OpenCode. Then restart OpenCode. |
 | Antigravity shows no term table on startup | The rule loads for security text. Check that both rules are present and request a security rewrite. |
@@ -25,11 +25,11 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, or OpenCode 2 with its file plugin. In Claude Code, the file check and the reply check are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, Codex, or OpenCode 2 with its file plugin. In Claude Code and Codex, the file check is off until the skill loads in the session. The reply check of Claude Code is off until then too. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 
-Inspect the write result for three findings. A shell command that writes the file bypasses the editor hook. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
+Inspect the write result for three findings. In Codex, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
 
 | Setting | Default | Effect |
 |---|---|---|

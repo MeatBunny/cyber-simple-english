@@ -35,8 +35,10 @@ No installation loads the rule block on its own. The rule block is in [the stand
 
 ## When the checks run
 
-In Claude Code, the file check and the reply check are off at session start. When the skill loads, the first `--cyber` command of the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+In Claude Code and Codex, the checks are off at session start. Codex has the file check only. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
 
+- In Claude Code, the first `--cyber` command of the Node script makes the file.
+- Codex has no Skill tool. The agent reads `SKILL.md` with a shell command, and that read loads the skill. After each shell command, a `PostToolUse` hook runs the Node script with `--skill-read`. If the command names `SKILL.md` of this skill, the script makes the file. Codex gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
 - If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
 - At each skill load, the script removes the files that are older than 30 days.
 - `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
@@ -48,6 +50,14 @@ In Claude Code, the file check and the reply check are off at session start. Whe
 2. The hook checks the file as descriptive text. It also checks security terms marked for replacement. After a `Write`, the report covers the whole file, because all of its text is new. After an `Edit` or a `MultiEdit`, the report covers only the lines that the edit changed. A line that the new text repeats from the start or the end of the old text is not a changed line. If the edit changes a sentence that starts on an older line, a finding on that sentence stays in the report. If the new text is at more than one place in the file, the report covers each place. If the file does not hold the new text, for example because another hook changed the file, the report covers the whole file.
 3. For edits with old and new text, it reports protected items that disappeared. A full write has no prior text. For both additions and losses, use [the standalone comparison](linting.md#compare-two-files).
 4. The hook sends findings to standard error with exit status 2. It limits each list of writing, terminology, and removal findings to 12 entries. The edit already took place. The last line of the report says that the agent corrects the findings only in the text that the agent wrote.
+
+Codex edits a file with `apply_patch`, and the hook input holds the patch. In a session where the checks run, the Python hook checks each Markdown file that the patch adds or updates. It applies the same exclusions, limits, and last line as in Claude Code.
+
+- For a file that the patch adds, the report covers the whole file. For a file that the patch updates, the report covers only the lines that the patch added. The hook also reports the protected items that the patch removed.
+- The hook finds the place of the added lines with the unchanged lines that the patch gives around them. If the file does not hold those lines in that form, the report covers the whole file.
+- The hook prints the report as `additionalContext` with exit status 0. Codex adds that text to the context of the model. In Codex, exit status 2 replaces the tool result, so the hook does not use it.
+- Codex cuts a hook message at about 2,500 tokens. The hook stops the report at 6,000 characters and says so in the last line.
+- A shell command that writes a file with another tool, such as `printf`, starts no file check.
 
 OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison and no new text. Thus the report covers the whole file after an `edit` too.
 

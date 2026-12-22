@@ -299,6 +299,10 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the skill is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
     ;;
   codex)
+    # The fake model reads SKILL.md before the patch. The file check runs only after that.
+    # Codex sends a PostToolUse finding as a developer message, next to the tool result of the patch.
+    check "the lint finding reaches the model as developer context" \
+      in_request developer "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     check "the SessionStart text reached the model as developer context" \
       in_request developer "The cyber-simple-english skill is installed." "/skills/cyber-simple-english: SKILL.md, then references/cyber-terms.md."
     check "no request carries the rule block" not in_request any "$rule_block"

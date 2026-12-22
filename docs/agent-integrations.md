@@ -7,7 +7,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | Agent | Skill | At session start | Security terms | Markdown check | Reply check |
 |---|---|---|---|---|---|
 | [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | After skill load | After skill load |
-| [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | No | No |
+| [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | After skill load | No |
 | [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
@@ -48,18 +48,25 @@ To verify the file check, ask the agent to load the skill. Then ask it to write 
 
 ## OpenAI Codex
 
-Install Node.js for the hook. Run these commands in a terminal.
+Install Node.js and Python 3 for the hooks. Run these commands in a terminal.
 
 ```
 codex plugin marketplace add MeatBunny/cyber-simple-english
 codex plugin add cyber-simple-english@cyber-simple-english
 ```
 
-The plugin installs the skill and a hook. The hook tells each session where the skill is. The agent reads the skill for security text, and the rules load with the skill.
+The plugin includes these components.
 
-Codex does not run the hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review the command in `/hooks` and press **t** to trust it. If you do not trust the hook, `codex exec` skips it and shows no warning. The hook runs in the Codex CLI too, not only in the desktop app. The agent tests show this with `codex exec`.
+- The skill
+- A hook that tells each session where the skill is. The agent reads the skill for security text, and the rules load with the skill.
+- A hook that records the session where a shell command reads the skill
+- A check of each Markdown file that the agent adds or updates with `apply_patch`
 
-Start a new session. Check the hook status in `/hooks` and run the rewrite below. This integration has no file or reply check.
+The file check is advisory and blocks nothing. It is off until the agent reads the skill in a session. The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The report of the file check goes to the agent. This integration has no reply check.
+
+Codex does not run a hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review each command in `/hooks` and press **t** to trust it. If you do not trust a hook, `codex exec` skips it and shows no warning. After a plugin update that changes a hook or its script, Codex asks for a new review. The hooks run in the Codex CLI too, not only in the desktop app. The agent tests show this with `codex exec`.
+
+Start a new session. Check the hook status in `/hooks` and run the rewrite below. To verify the file check, ask the agent to read the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported.
 
 ## Gemini CLI, GitHub Copilot CLI, Goose
 

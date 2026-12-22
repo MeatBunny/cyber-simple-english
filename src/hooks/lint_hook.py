@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advisory writing checks for Claude Code hooks. Never blocks.
+"""Advisory writing checks for Claude Code and Codex hooks. Never blocks.
 
 Both checks are off until the cyber-simple-english skill loads in the session. The
 activation script then makes an empty file with the name of the session id in
@@ -30,12 +30,19 @@ leading `~` is expanded, and the value `*` stops the file check. Set
 CYBER_SIMPLE_ENGLISH_STRICT=1 to enable the Strict STE checks: synonym rotation
 (check/verify/confirm/validate/ensure) and the perfect tenses.
 
+PostToolUse in Codex (apply_patch): the patch in tool_input.command names the files and
+the lines. The check reads each added or updated .md file as above: an added file as a
+Write, each run of changed lines of an updated file as an Edit. The report goes to
+stdout as additionalContext with exit status 0, because Codex adds that text to the
+context of the model, and exit status 2 replaces the result of the tool there.
+
 Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
 filler), and return a systemMessage only when the reply breaks it. Always exit 0, so the session never loops.
 """
 import bisect
 import fnmatch
+import itertools
 import json
 import os
 import pathlib
@@ -48,6 +55,8 @@ sys.path.insert(0, str(ROOT / "evals"))
 sys.path.insert(0, str(ROOT / "tools" / "ste-dictionary"))
 
 MAX_HOOK_HITS = 12
+# Codex cuts a hook message at about 2,500 tokens.
+MAX_CONTEXT_CHARS = 6000
 CLAUDE_DIR = ".claude"
 ON = ("1", "true", "yes", "on")
 OFF = ("0", "false", "no", "off")
@@ -118,21 +127,28 @@ def active(event):
 
 
 def post_tool_use(event):
-    path = (event.get("tool_input") or {}).get("file_path") or ""
+    tool_input, cwd = event.get("tool_input") or {}, event.get("cwd")
+    if event.get("tool_name") == "apply_patch":
+        return context(event, [line for edit in patch_edits(tool_input.get("command")) for line in report(edit, cwd)])
+    return advise(report(tool_input, cwd))
+
+
+def report(tool_input, cwd):
+    """The lines of the report on one file. tool_input has the form of a Claude Code Write, Edit or MultiEdit."""
+    path = tool_input.get("file_path") or ""
     if not path.endswith(".md"):
-        return 0
-    target = absolute(path, event.get("cwd"))
+        return []
+    target = absolute(path, cwd)
     if excluded(target):
-        return 0
+        return []
     lint = load_linter()
     if lint is None:
-        return 0
+        return []
     try:
         text = target.read_text(encoding="utf-8")
     except OSError:
-        return 0
+        return []
     text = text.replace("\r\n", "\n")
-    tool_input = event.get("tool_input") or {}
     written = written_lines(text, tool_input)
     detail = lint.lint_detail(text, "descriptive", strict=strict_mode())
     where = target.name
@@ -145,7 +161,7 @@ def post_tool_use(event):
     cyber = cyber_lines(text)
     lost = lost_lines(lint, tool_input, target.name)
     if not detail and not cyber:
-        return advise(lost)
+        return lost
     lines = [f"cyber-simple-english: {where} has {len(detail)} STE violations and {len(cyber)} cyber term(s) to replace."]
     for h in detail[:MAX_HOOK_HITS]:
         lines.append(f"  line {h['line']}, {h['category']}: {h['text']}")
@@ -154,7 +170,51 @@ def post_tool_use(event):
     lines += cyber[:MAX_HOOK_HITS]
     lines.append("The listed text does not follow the Cyber Simple English rules."
                  " The agent corrects these findings only in the text that the agent wrote.")
-    return advise(lines + lost)
+    return lines + lost
+
+
+def patch_edits(patch):
+    """The tool_input of a Write or a MultiEdit for each file that a Codex apply_patch call adds or updates."""
+    files, hunks = [], None
+    for line in str(patch).replace("\r\n", "\n").split("\n"):
+        kind, _, path = line.partition(": ")
+        if kind == "*** Add File":
+            # All text of an added file is new, as after a Write.
+            files.append({"file_path": path.strip()})
+            hunks = None
+        elif kind == "*** Update File":
+            hunks = [[]]
+            files.append({"file_path": path.strip(), "hunks": hunks})
+        elif kind == "*** Move to" and hunks:
+            files[-1]["file_path"] = path.strip()
+        elif line.startswith(("*** Delete File", "*** End Patch")):
+            hunks = None
+        elif hunks and line.startswith("@@"):
+            hunks.append([])
+        elif hunks and line[:1] in ("", " ", "+", "-"):
+            # A line with no sign is an empty line that the file keeps.
+            hunks[-1].append((line[:1] or " ", line[1:]))
+    for file in files:
+        if "hunks" in file:
+            file["edits"] = [edit for hunk in file.pop("hunks") for edit in hunk_edits(hunk)]
+    # An update with no changed line, such as a move, wrote no text.
+    return [file for file in files if file.get("edits") != []]
+
+
+def hunk_edits(hunk):
+    """One edit for each run of changed lines, with the lines that the file keeps on each side of the run.
+
+    written_lines() finds the place of the edit with the kept lines and leaves them out of the report.
+    """
+    runs = [(kept, list(group)) for kept, group in itertools.groupby(hunk, key=lambda line: line[0] == " ")]
+    edits = []
+    for n, (kept, run) in enumerate(runs):
+        if kept:
+            continue
+        before, after = (runs[i][1] if 0 <= i < len(runs) else [] for i in (n - 1, n + 1))
+        old, new = ("\n".join(text for sign, text in before + run + after if sign in " " + own) for own in "-+")
+        edits.append({"old_string": old, "new_string": new})
+    return edits
 
 
 def shared(a, b):
@@ -219,6 +279,19 @@ def advise(lines):
         return 0
     sys.stderr.write("\n".join(lines) + "\n")
     return 2
+
+
+def context(event, lines):
+    """Print the report as additionalContext, which Codex adds to the context of the model.
+
+    Codex ignores plain text here, and exit status 2 replaces the result of the tool.
+    """
+    text = "\n".join(lines)
+    if len(text) > MAX_CONTEXT_CHARS:
+        text = text[:MAX_CONTEXT_CHARS].rsplit("\n", 1)[0] + "\nThe report stops here, because it is too long for one hook message."
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event.get("hook_event_name"), "additionalContext": text}}))
+    return 0
 
 
 def stop(event):

@@ -342,6 +342,137 @@ def test_the_report_does_not_order_a_rewrite_of_the_file():
                                  " The agent corrects these findings only in the text that the agent wrote."), err
     assert "Fix these hits" not in err, err
 
+def patch(body, **event):
+    """A PostToolUse event as Codex sends it for apply_patch: the patch is in tool_input.command."""
+    return {"hook_event_name": "PostToolUse", "tool_name": "apply_patch",
+            "tool_input": {"command": f"*** Begin Patch\n{body}*** End Patch\n"}, **event}
+
+def context(result):
+    """The report as Codex reads it: additionalContext on stdout, exit status 0, nothing on stderr."""
+    code, out, err = result
+    assert code == 0 and err == "", (code, err)
+    if not out:
+        return ""
+    output = json.loads(out)
+    assert list(output) == ["hookSpecificOutput"] and output["hookSpecificOutput"]["hookEventName"] == "PostToolUse", out
+    return output["hookSpecificOutput"]["additionalContext"]
+
+def test_a_codex_patch_that_adds_a_file_gets_the_report_on_the_whole_file():
+    with tempfile.TemporaryDirectory() as d:
+        write_slop(d)
+        text = context(run(patch("*** Add File: notes.md\n+" + SLOP, cwd=d)))
+        absolute = context(run(patch(f"*** Add File: {d}/notes.md\n+" + SLOP)))
+        strict = context(run(patch("*** Add File: notes.md\n+" + SLOP, cwd=d), env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"}))
+        pathlib.Path(d, "notes.md").write_text("It has been done.\n", encoding="utf-8")
+        assert context(run(patch("*** Add File: notes.md\n+It has been done.\n", cwd=d))) == ""
+        tense = context(run(patch("*** Add File: notes.md\n+It has been done.\n", cwd=d), env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"}))
+    assert text.startswith("cyber-simple-english: notes.md has ") and "line 1, banned_modal: should" in text, text
+    assert text.endswith("The listed text does not follow the Cyber Simple English rules."
+                         " The agent corrects these findings only in the text that the agent wrote."), text
+    assert absolute == text == strict and "line 1, perfect_tense: has been" in tense, (absolute, strict, tense)
+
+def test_a_codex_patch_that_adds_lines_reports_only_those_lines():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "Run the scan.\nYou should simply read the log.\n\nIt is robust.\n", encoding="utf-8")
+        text = context(run(patch("*** Update File: notes.md\n@@\n Then remediate the host.\n \n+Run the scan.\n"
+                                 "+You should simply read the log.\n \n It is robust.\n", cwd=d)))
+        assert text.startswith("cyber-simple-english: the new text in notes.md has 2 STE violations and 0 cyber term(s)"), text
+        assert "line 6, banned_modal: should" in text and "line 6, slop_word: simply" in text, text
+        assert "line 1" not in text and "line 8" not in text and "remediate" not in text, text
+        path.write_text(OLD + "Run the scan.\n", encoding="utf-8")
+        assert run(patch("*** Update File: notes.md\n@@\n Then remediate the host.\n \n+Run the scan.\n", cwd=d)) == (0, "", "")
+
+def test_a_codex_patch_that_changes_one_line_reports_only_that_line():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You might wait.\n\nIt is robust.\n\nThen you could stop.\n", encoding="utf-8")
+        text = context(run(patch("*** Update File: notes.md\n@@ You should stop the old service.\n Then remediate the host.\n \n"
+                                 "-Wait.\n+You might wait.\n \n It is robust.\n \n-Then stop.\n+Then you could stop.\n", cwd=d)))
+    assert "has 2 STE violations and 0 cyber term(s)" in text, text
+    assert "line 5, banned_modal: might" in text and "line 9, banned_modal: could" in text, text
+    assert "line 1" not in text and "robust" not in text and "remediate" not in text, text
+
+def test_a_codex_patch_names_the_protected_items_that_it_removed():
+    with tempfile.TemporaryDirectory() as d:
+        pathlib.Path(d, "steps.md").write_text("Read the log on port 22.\nRestart the service.\n", encoding="utf-8")
+        text = context(run(patch("*** Update File: steps.md\n@@\n Read the log on port 22.\n"
+                                 "-Run `systemctl restart sshd` to restart the service.\n+Restart the service.\n", cwd=d)))
+    assert text.startswith("cyber-simple-english: the edit removed 1 protected item(s) from steps.md."), text
+    assert "removed: systemctl restart sshd" in text and "removed: 22" not in text, text
+
+def test_a_codex_patch_for_several_files_gets_a_report_on_each_markdown_file():
+    with tempfile.TemporaryDirectory() as d:
+        write_slop(d, "a.md")
+        write_slop(d, "tool.py")
+        write_slop(d, "gone.md")
+        write_slop(d, "old.md")
+        pathlib.Path(d, "b.md").write_text("Run the scan.\nThen remediate the host.\n", encoding="utf-8")
+        pathlib.Path(d, "moved.md").write_text("You might wait.\n", encoding="utf-8")
+        text = context(run(patch("*** Add File: a.md\n+" + SLOP + "*** Update File: tool.py\n@@\n-x\n+" + SLOP
+                                 + "*** Delete File: gone.md\n*** Update File: b.md\n@@\n Run the scan.\n+Then remediate the host.\n"
+                                 "*** End of File\n*** Update File: old.md\n*** Move to: moved.md\n@@\n-Wait.\n+You might wait.\n", cwd=d)))
+    assert "cyber-simple-english: a.md has" in text and "the new text in b.md has 0 STE violations and 1 cyber term(s)" in text, text
+    assert "the new text in moved.md has 1 STE violations" in text, text
+    assert "tool.py" not in text and "gone.md" not in text and "old.md" not in text, text
+    assert text.count("The agent corrects these findings only in the text that the agent wrote.") == 3, text
+
+def test_a_codex_patch_gets_no_report_for_other_files_and_excluded_paths():
+    with tempfile.TemporaryDirectory() as d:
+        write_slop(d, "tool.py")
+        write_slop(d)
+        write_slop(pathlib.Path(d, ".claude"), "MEMORY.md")
+        assert run(patch("*** Add File: tool.py\n+" + SLOP, cwd=d)) == (0, "", "")
+        assert run(patch("*** Add File: .claude/MEMORY.md\n+" + SLOP, cwd=d)) == (0, "", "")
+        assert run(patch("*** Add File: notes.md\n+" + SLOP, cwd=d), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
+        assert run(patch("*** Add File: missing.md\n+" + SLOP, cwd=d)) == (0, "", "")
+        assert run(patch("*** Update File: notes.md\n*** Move to: notes.md\n", cwd=d)) == (0, "", "")
+        assert run(patch("*** Delete File: notes.md\n", cwd=d)) == (0, "", "")
+
+def test_a_codex_report_stays_below_the_limit_of_a_hook_message():
+    """Codex cuts a hook message at about 2,500 tokens."""
+    with tempfile.TemporaryDirectory() as d:
+        body = ""
+        for n in range(40):
+            pathlib.Path(d, f"{n}.md").write_text(SLOP * 20, encoding="utf-8")
+            body += f"*** Add File: {n}.md\n" + ("+" + SLOP) * 20
+        code, out, err = run(patch(body, cwd=d))
+        text = context((code, out, err))
+    assert len(out) < 7000 and "cyber-simple-english: 0.md has" in text and "39.md" not in text, len(out)
+    assert text.endswith("\nThe report stops here, because it is too long for one hook message."), text[-200:]
+
+def load_codex_skill(data, command, session="s1"):
+    """Run the activation script as Codex does after a shell command."""
+    event = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": session, "tool_input": {"command": command}}
+    subprocess.run(["node", str(ACTIVATE), "--skill-read"], input=json.dumps(event), capture_output=True, text=True,
+                   check=True, env={**os.environ, "CLAUDE_PLUGIN_DATA": data})
+
+def test_the_codex_file_check_is_off_until_a_command_reads_the_skill():
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        write_slop(d)
+        event = patch("*** Add File: notes.md\n+" + SLOP, cwd=d, session_id="s1")
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        assert run(event, env=env) == (0, "", "")
+        load_codex_skill(data, "cat /plugins/cyber-simple-english/1.2.0/skills/other-skill/SKILL.md")
+        load_codex_skill(data, "cat /plugins/cyber-simple-english/1.2.0/skills/cyber-simple-english/SKILL.md", "s2")
+        assert run(event, env=env) == (0, "", "")
+        load_codex_skill(data, "sed -n '1,80p' /plugins/cyber-simple-english/1.2.0/skills/cyber-simple-english/SKILL.md")
+        assert "notes.md has" in context(run(event, env=env))
+        for value, on in (("on", True), ("off", False), ("", True)):
+            assert bool(context(run(event, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
+        for value, on in (("on", True), ("off", False), ("", False)):
+            other = {**event, "session_id": "s3"}
+            assert bool(context(run(other, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
+
+def test_a_codex_event_that_is_not_a_patch_is_quiet():
+    with tempfile.TemporaryDirectory() as d:
+        write_slop(d)
+        for tool_input in (None, "text", 7, [], {}, {"command": None}, {"command": 7}, {"command": ["apply_patch", "x"]},
+                           {"command": "not a patch"}, {"command": "*** Begin Patch\n*** Add File: \n*** End Patch"},
+                           {"command": "*** Update File: notes.md\n@@\n+x\n*** Move to\n*** Add File"}):
+            event = {"hook_event_name": "PostToolUse", "tool_name": "apply_patch", "tool_input": tool_input, "cwd": d}
+            assert run(event) == (0, "", ""), tool_input
+
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)
     assert r.returncode == 0

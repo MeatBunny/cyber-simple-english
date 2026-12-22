@@ -1,5 +1,5 @@
 {
-  "description": "Tell each Codex session where the Cyber Simple English skill is and when to read it.",
+  "description": "Tell each Codex session where the Cyber Simple English skill is and when to read it. In a session that reads the skill, check each Markdown file that the agent edits.",
   "hooks": {
     "SessionStart": [
       {
@@ -10,6 +10,28 @@
             "command": "if [ -n \"${PLUGIN_ROOT}\" ]; then node \"${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\"; fi",
             "timeout": 5,
             "statusMessage": "Loading Cyber Simple English..."
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${PLUGIN_ROOT}\" ]; then node \"${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --skill-read; fi",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${PLUGIN_ROOT}\" ]; then python3 \"${PLUGIN_ROOT}/src/hooks/lint_hook.py\"; fi",
+            "timeout": 10
           }
         ]
       }

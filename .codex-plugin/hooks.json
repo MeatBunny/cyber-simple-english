@@ -1,5 +1,5 @@
 {
-  "description": "Tell each Codex session where the Cyber Simple English skill is and when to read it. In a session that reads the skill, check each Markdown file that the agent edits.",
+  "description": "Tell each Codex session where the Cyber Simple English skill is and when to read it. In a session that reads the skill, check each Markdown file that the agent edits and each reply.",
   "hooks": {
     "SessionStart": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${PLUGIN_ROOT}\" ]; then python3 \"${PLUGIN_ROOT}/src/hooks/lint_hook.py\"; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
         "hooks": [
           {
             "type": "command",

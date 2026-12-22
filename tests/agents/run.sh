@@ -3,7 +3,8 @@
 # Agents: claude, opencode, codex, gemini, copilot, goose, agy.
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
-# headless prompt, and checks what reached the fake. Never run it on a workstation.
+# headless prompt, and checks what reached the fake. For Codex, it runs the prompt a
+# second time in the terminal UI. Never run it on a workstation.
 # Exit status: 0 every check passed, 1 a check failed, 2 the run broke.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
@@ -169,6 +170,8 @@ enabled = false
 EOF
     as_user CODEX_HOME="$home/.codex" codex plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
     as_user CODEX_HOME="$home/.codex" codex plugin add cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
+    # The terminal for the second Codex session, which shows the message of the Stop hook.
+    command -v tmux >/dev/null || { apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y tmux; } >>"$results/install.txt" 2>&1
     ;;
   gemini)
     npm_install @google/gemini-cli >"$results/install.txt" 2>&1
@@ -269,6 +272,19 @@ case $agent in
 esac </dev/null >"$results/output.jsonl" 2>"$results/stderr.txt"
 echo $? >"$results/exit-code.txt"
 set -e
+# codex exec prints no hook message. The terminal UI of Codex shows the message of the Stop hook,
+# so a second session runs there, in tmux. screen.txt holds what the user sees.
+if [ "$agent" = codex ]; then
+  as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy tmux new-session -d -s cse -x 200 -y 50 -c "$work" \
+    "codex --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust $(printf %q "$prompt")" \; \
+    set-option -t cse remain-on-exit on
+  for _ in $(seq 60); do
+    sleep 2
+    as_user tmux capture-pane -p -J -S - -t cse >"$results/screen.txt"
+    ! has "cyber-simple-english reply check" "$results/screen.txt" || break
+  done
+  as_user tmux kill-server
+fi
 nft list table inet cse_test >"$results/firewall.txt"
 cp -a "$work" "$results/work"
 
@@ -299,7 +315,7 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the skill is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
     ;;
   codex)
-    # The fake model reads SKILL.md before the patch. The file check runs only after that.
+    # The fake model reads SKILL.md before the patch. The file check and the Stop check run only after that.
     # Codex sends a PostToolUse finding as a developer message, next to the tool result of the patch.
     check "the lint finding reaches the model as developer context" \
       in_request developer "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
@@ -309,6 +325,7 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     # Codex lists a skill by its name and the path of its SKILL.md, with no description.
     check "the skill is listed in a request" \
       in_request developer "- cyber-simple-english:cyber-simple-english: (file: " "/skills/cyber-simple-english/SKILL.md)"
+    check "the Stop hook message is on the screen of the terminal UI" has "cyber-simple-english reply check" "$results/screen.txt"
     ;;
   gemini|copilot|goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"

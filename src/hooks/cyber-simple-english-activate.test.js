@@ -211,6 +211,11 @@ test('the Codex plugin marks the session after a shell command and checks a file
   assert.deepEqual(hooks.PostToolUse.flatMap((entry) => entry.hooks.filter((h) => 'statusMessage' in h)), []);
 });
 
+test('the Codex plugin checks the reply at the end of a turn', () => {
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
+  assert.deepEqual(hooks.Stop, [{ hooks: [{ type: 'command', command: 'if [ -n "${PLUGIN_ROOT}" ]; then python3 "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi', timeout: 10 }] }]);
+});
+
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);

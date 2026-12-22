@@ -25,7 +25,7 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, Codex, or OpenCode 2 with its file plugin. In Claude Code and Codex, the file check is off until the skill loads in the session. The reply check of Claude Code is off until then too. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, Codex, or OpenCode 2 with its file plugin. In Claude Code and Codex, the file check and the reply check are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 
@@ -38,12 +38,13 @@ Inspect the write result for three findings. In Codex, the report goes to the ag
 | `CYBER_SIMPLE_ENGLISH_STRICT` | Off | Set to `1` to check perfect tenses and changes among verification verbs. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude` directory. |
 
-The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the Claude Code reply check.
+The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the reply check.
 
 ## Unexpected results
 
 - A step passes the hook but fails the procedural check. The hook uses descriptive limits. Run the [procedural example](linting.md#try-a-failing-step-and-its-correction) for step-specific results.
 - A rewrite loses a repeated value. The comparison counts distinct values. Check the number of occurrences and their order in both files.
+- `codex exec` shows no message from the reply check. `codex exec` prints no hook message. Use the terminal UI of Codex to see the message.
 - The reply check reports a problem but the command exits with status 0. Check the [five counts in the reply gate](linting.md#select-a-check). The automatic hook also flags filler. Its warnings do not change the command's exit status.
 - The dictionary count stays zero. Check both `not-approved.tsv` and `approved.txt` in `tools/ste-dictionary/`. If either file is missing, the linter skips the dictionary check. [Build both lists](linting.md#check-terms-and-vocabulary) and confirm that the completion message appears. A word in both lists can still produce zero findings because the linter cannot distinguish parts of speech.
 - A finding persists after a correction. Read the reported line and check for another occurrence. The hook limits the number of details in each report.

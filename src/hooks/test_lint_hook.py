@@ -464,6 +464,20 @@ def test_the_codex_file_check_is_off_until_a_command_reads_the_skill():
             other = {**event, "session_id": "s3"}
             assert bool(context(run(other, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
 
+def test_the_codex_reply_check_warns_the_user_and_does_not_continue_the_turn():
+    """In Codex, a "decision" field or exit status 2 on Stop starts a new turn. A systemMessage is a warning."""
+    stop = {"hook_event_name": "Stop", "session_id": "s1", "turn_id": "t1", "stop_hook_active": False,
+            "last_assistant_message": "Great question! I wrote out.md. I hope this helps!"}
+    with tempfile.TemporaryDirectory() as data:
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        assert run(stop, env=env) == (0, "", "")
+        load_codex_skill(data, "cat /plugin/skills/cyber-simple-english/SKILL.md")
+        code, out, err = run(stop, env=env)
+        assert code == 0 and err == "" and list(json.loads(out)) == ["systemMessage"], (code, out, err)
+        assert json.loads(out)["systemMessage"].startswith("cyber-simple-english reply check: 1 slop word(s), a filler opener, a filler closer."), out
+        assert run({**stop, "last_assistant_message": None}, env=env) == (0, "", "")
+        assert run({**stop, "last_assistant_message": "I wrote out.md."}, env=env) == (0, "", "")
+
 def test_a_codex_event_that_is_not_a_patch_is_quiet():
     with tempfile.TemporaryDirectory() as d:
         write_slop(d)

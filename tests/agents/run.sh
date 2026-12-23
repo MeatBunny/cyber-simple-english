@@ -265,7 +265,9 @@ EOF
   gemini)
     npm_install @google/gemini-cli >"$results/install.txt" 2>&1
     as_user gemini --version >"$results/version.txt"
-    { as_user gemini --help; as_user gemini extensions install --help; } >"$results/help.txt" 2>&1
+    # The help is a record of the release, and no check reads it. It runs beside the installation of the extension.
+    { as_user gemini --help; as_user gemini extensions install --help; } >"$results/help.txt" 2>&1 &
+    help=$!
     # The extension as the release workflow builds it. It holds the skill, so the skills installer does not run.
     as_user "$tree/tools/gemini-extension.sh" "$home/gemini-extension" >>"$results/install.txt" 2>&1
     # Gemini CLI asks if it can trust a local source, and --consent does not answer that question.
@@ -277,6 +279,7 @@ EOF
   "general": {"enableAutoUpdate": false, "enableAutoUpdateNotification": false}
 }
 EOF
+    wait "$help"
     ;;
   copilot)
     npm_install @github/copilot >"$results/install.txt" 2>&1

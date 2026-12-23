@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advisory writing checks for Claude Code and Codex hooks. Never blocks.
+"""Advisory writing checks for Claude Code, Codex and Gemini CLI hooks. Never blocks.
 
 Both checks are off until the cyber-simple-english skill loads in the session. The
 activation script then makes an empty file with the name of the session id in
@@ -35,6 +35,12 @@ the lines. The check reads each added or updated .md file as above: an added fil
 Write, each run of changed lines of an updated file as an Edit. The report goes to
 stdout as additionalContext with exit status 0, because Codex adds that text to the
 context of the model, and exit status 2 replaces the result of the tool there.
+
+AfterTool in Gemini CLI (write_file, replace): tool_input has the keys of a Write or an
+Edit, so the check is the same. The report goes to stdout as additionalContext with exit
+status 0. Gemini CLI appends that text to the result of the tool, and exit status 2
+replaces the result there. The extension has no data directory from Gemini CLI, so its
+hook commands set CLAUDE_PLUGIN_DATA to a directory in the home directory of the user.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
@@ -130,6 +136,10 @@ def post_tool_use(event):
     tool_input, cwd = event.get("tool_input") or {}, event.get("cwd")
     if event.get("tool_name") == "apply_patch":
         return context(event, [line for edit in patch_edits(tool_input.get("command")) for line in report(edit, cwd)])
+    if event.get("hook_event_name") == "AfterTool":
+        # Gemini CLI runs the hook after a tool that failed too, and that tool wrote no text.
+        failed = (event.get("tool_response") or {}).get("error")
+        return 0 if failed else context(event, report(tool_input, cwd))
     return advise(report(tool_input, cwd))
 
 
@@ -282,9 +292,9 @@ def advise(lines):
 
 
 def context(event, lines):
-    """Print the report as additionalContext, which Codex adds to the context of the model.
+    """Print the report as additionalContext, which Codex and Gemini CLI add to the context of the model.
 
-    Codex ignores plain text here, and exit status 2 replaces the result of the tool.
+    Codex ignores plain text here, and in both, exit status 2 replaces the result of the tool.
     """
     text = "\n".join(lines)
     if len(text) > MAX_CONTEXT_CHARS:
@@ -326,7 +336,7 @@ def main():
         if not active(event):
             return 0
         name = event.get("hook_event_name", "")
-        if name == "PostToolUse":
+        if name in ("PostToolUse", "AfterTool"):
             return post_tool_use(event)
         if name == "Stop":
             return stop(event)

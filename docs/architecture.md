@@ -36,10 +36,11 @@ No installation loads the rule block on its own. The rule block is in [the stand
 
 ## When the checks run
 
-In Claude Code and Codex, the file check and the reply check are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+In Claude Code, Codex, and Gemini CLI, the checks are off at session start. Gemini CLI has the file check only. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
 
 - In Claude Code, the first `--cyber` command of the Node script makes the file.
 - Codex has no Skill tool. The agent reads `SKILL.md` with a shell command, and that read loads the skill. After each shell command, a `PostToolUse` hook runs the Node script with `--skill-read`. If the command names `SKILL.md` of this skill, the script makes the file. Codex gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
+- Gemini CLI loads the skill with the `activate_skill` tool. After that tool, an `AfterTool` hook runs the Node script with `--skill-activated`. If the tool loaded this skill, the script makes the file. Gemini CLI gives no data directory to an extension. Thus the hook commands of the extension set `CLAUDE_PLUGIN_DATA` to `~/.local/state/cyber-simple-english`.
 - If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
 - At each skill load, the script removes the files that are older than 30 days.
 - `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
@@ -59,6 +60,15 @@ Codex edits a file with `apply_patch`, and the hook input holds the patch. In a 
 - The hook prints the report as `additionalContext` with exit status 0. Codex adds that text to the context of the model. In Codex, exit status 2 replaces the tool result, so the hook does not use it.
 - Codex cuts a hook message at about 2,500 tokens. The hook stops the report at 6,000 characters and says so in the last line.
 - A shell command that writes a file with another tool, such as `printf`, starts no file check.
+
+Gemini CLI writes a file with `write_file` and edits a file with `replace`. The input of each tool has the keys of a Claude Code `Write` or `Edit`. Thus, in a session where the checks run, the report is the same as in Claude Code, with the same exclusions, limits, and last line.
+
+- The `AfterTool` hook prints the report as `additionalContext` with exit status 0. Gemini CLI appends that text to the result of the tool. In Gemini CLI, exit status 2 replaces the tool result, so the hook does not use it.
+- Gemini CLI also runs the hook after a tool that failed. That tool wrote no text, so the hook prints nothing.
+- The hook stops the report at 6,000 characters, as in Codex.
+- If `node` or `python3` is missing, the hook command exits with status 0 and no output. Gemini CLI reads the error text of a failed command as a decision.
+- The hook command starts Python with `-B`, so Python writes no `__pycache__` directory in the extension. If a file in the directory of an extension is new or changed, Gemini CLI skips the extension.
+- A shell command that writes a file starts no file check.
 
 OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison and no new text. Thus the report covers the whole file after an `edit` too.
 

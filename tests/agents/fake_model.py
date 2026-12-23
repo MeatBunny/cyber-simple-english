@@ -16,7 +16,8 @@ When the request also offers Claude Code's Skill tool, the first answer loads th
 cyber-simple-english skill and the write follows, because the checks of the
 Claude Code plugin run only after the skill loads. Codex has no Skill tool: when
 its session text names the skill directory, the first answer is a shell command
-that reads SKILL.md there, and the write is an apply_patch call.
+that reads SKILL.md there, and the write is an apply_patch call. Gemini CLI offers
+the activate_skill tool: the first answer loads the skill with it.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -95,7 +96,8 @@ def decide(body, workdir):
         return ("text", SHORT)
     specs = list(tool_specs(body.get("tools")))
     skill = any(name == "Skill" and "skill" in props for name, kind, props in specs)
-    steps = [("tool", "Skill", {"skill": SKILL})] * skill + [write]
+    activate = any(name == "activate_skill" and "name" in props for name, kind, props in specs)
+    steps = [("tool", "Skill", {"skill": SKILL})] * skill + [("tool", "activate_skill", {"name": SKILL.split(":")[0]})] * activate + [write]
     # The session text of the Codex hook names the skill directory.
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
     if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
@@ -365,12 +367,21 @@ def self_test():
         assert json.loads(text)[0]["candidates"][0]["content"]["parts"] == [{"text": FINAL}], text
         text = call("/v1beta/models/m:generateContent", {"contents": contents[:1]})[2]
         assert json.loads(text)["candidates"][0]["content"]["parts"] == [{"text": SHORT}], text
+        gem_tools = [{"functionDeclarations": [{"name": "activate_skill", "parametersJsonSchema": {"properties": {"name": {}}}},
+                                               *gem_write["functionDeclarations"]]}]
+        parts = []
+        for results in range(3):
+            turns = contents[:1] + [{"role": "user", "parts": [{"functionResponse": {"name": "x", "response": {"output": "ok"}}}]}] * results
+            text = call("/v1beta/models/m:generateContent", {"contents": turns, "tools": gem_tools})[2]
+            parts += json.loads(text)["candidates"][0]["content"]["parts"]
+        assert parts[0] == {"functionCall": {"name": "activate_skill", "args": {"name": "cyber-simple-english"}}}, parts[0]
+        assert parts[1]["functionCall"]["name"] == "write_file" and parts[2] == {"text": FINAL}, parts[1:]
         assert json.loads(call("/v1beta/models/m:countTokens", {"contents": contents})[2]) == {"totalTokens": 10}
         assert call("/v1/other", {})[0] == 404 and call("/v1beta/models/m:other", {})[0] == 404 and call("/other", method="GET")[0] == 404
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 27, len(lines)
+        assert len(lines) == 30, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "AfterTool": [
+      {
+        "matcher": "^activate_skill$",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "cyber-simple-english-skill-load",
+            "description": "Marks the session when the agent loads the cyber-simple-english skill.",
+            "command": "command -v node >/dev/null || exit 0; CLAUDE_PLUGIN_DATA=\"$HOME/.local/state/cyber-simple-english\" node \"${extensionPath}/src/hooks/cyber-simple-english-activate.js\" --skill-activated",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "^(write_file|replace)$",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "cyber-simple-english-file-check",
+            "description": "Gives the agent the writing findings for the Markdown text that it wrote.",
+            "command": "command -v python3 >/dev/null || exit 0; CLAUDE_PLUGIN_DATA=\"$HOME/.local/state/cyber-simple-english\" python3 -B \"${extensionPath}/src/hooks/lint_hook.py\"",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

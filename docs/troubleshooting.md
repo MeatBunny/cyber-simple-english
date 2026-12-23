@@ -26,11 +26,11 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, Codex, or OpenCode 2 with its file plugin. In Claude Code and Codex, the file check and the reply check are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, Codex, Gemini CLI, or OpenCode 2 with its file plugin. In Claude Code, Codex, and Gemini CLI, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 
-Inspect the write result for three findings. In Codex, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
+Inspect the write result for three findings. In Codex and Gemini CLI, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. The Gemini CLI check needs Node.js and Python 3. If one is missing, the check stays quiet. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
 
 | Setting | Default | Effect |
 |---|---|---|

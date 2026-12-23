@@ -8,7 +8,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 |---|---|---|---|---|---|
 | [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | After skill load | After skill load |
 | [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | After skill load | After skill load |
-| [Gemini CLI](#gemini-cli) | Included | Short text from a context file | Skill reference | No | No |
+| [Gemini CLI](#gemini-cli) | Included | Short text from a context file | Skill reference | After skill load | No |
 | [GitHub Copilot CLI](#github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [Goose](#github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | Optional | No |
@@ -71,22 +71,26 @@ Start a new session. Check the hook status in `/hooks` and run the rewrite below
 
 ## Gemini CLI
 
-Run this command in a terminal on Linux or macOS.
+Install Node.js and Python 3 for the hooks. Run this command in a terminal on Linux or macOS.
 
 ```
 gemini extensions install https://github.com/MeatBunny/cyber-simple-english
 ```
 
-Gemini CLI shows what the extension adds and asks for your consent. The extension includes these components.
+Gemini CLI shows what the extension adds, with its hooks, and asks for your consent. When an update changes what the extension adds, Gemini CLI asks again. The extension includes these components.
 
 - The skill
 - A context file that tells each session that the skill is installed. The agent loads the skill with the `activate_skill` tool for security text, and the rules load with the skill.
+- A hook that records the session where the agent loads the skill
+- A check of each Markdown file that the agent writes with `write_file` or edits with `replace`
+
+The check is advisory and blocks nothing. It is off until the agent loads the skill in a session. The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The report of the file check goes to the agent, in the result of the tool. The hooks keep one empty file for each session in `~/.local/state/cyber-simple-english`.
 
 Gemini CLI gets the extension from the latest [release](https://github.com/MeatBunny/cyber-simple-english/releases). It uses the file `linux.cyber-simple-english.tar.gz` or `darwin.cyber-simple-english.tar.gz`. The repository root is not an extension. A release has no file for Windows. On Windows, install the skill with the [skills CLI](#github-copilot-cli-goose).
 
 The skills CLI puts a copy of the skill in `~/.agents/skills`. Gemini CLI uses that copy before the copy in the extension. If no other agent reads that copy, remove it with `npx skills remove cyber-simple-english -g`.
 
-Start a new session. Check `/extensions list` and `/skills list` for `cyber-simple-english`, then request the rewrite below. This integration has no file or reply check.
+Start a new session. Check `/extensions list` and `/skills list` for `cyber-simple-english`, then request the rewrite below. To verify the file check, ask the agent to load the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported. This integration has no reply check.
 
 ## GitHub Copilot CLI, Goose
 

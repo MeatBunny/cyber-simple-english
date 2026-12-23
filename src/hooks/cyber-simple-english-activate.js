@@ -7,7 +7,8 @@ const path = require('node:path');
 // is installed and when the agent loads it. The rules arrive with the skill. In
 // Claude Code, the hook also sends the term table when the skill loads (see
 // "--cyber" below). In both, it marks the session where the skill loads (see
-// "--skill-read" for Codex).
+// "--skill-read" for Codex). The Gemini CLI extension has its session text in a
+// context file, and its AfterTool hook marks the session with "--skill-activated".
 //
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
@@ -112,12 +113,27 @@ function skillRead(input) {
   }
 }
 
+// Gemini CLI loads the skill with the activate_skill tool. AfterTool gives the
+// name of the skill in tool_input.name, and tool_response.error when the tool failed.
+function skillActivated(input) {
+  try {
+    const event = JSON.parse(input);
+    const loaded = event.tool_name === 'activate_skill' && !(event.tool_response || {}).error;
+    return loaded && /(^|[/:])cyber-simple-english$/.test(event.tool_input.name) ? event : null;
+  } catch (error) {
+    // No stdin or not an event.
+    return null;
+  }
+}
+
 // The file check and the reply check (lint_hook.py) run only in a session where
 // the skill loaded. The mark is an empty file with the name of the session id,
 // in the plugin's data directory, which Claude Code keeps across a resume and a
-// plugin update. Codex gives its own data directory under the same name. A mark
-// that no skill load renewed for SESSION_DAYS goes, so the directory stays
-// small. On an error there is no mark, and the checks stay off.
+// plugin update. Codex gives its own data directory under the same name, and the
+// hook commands of the Gemini CLI extension set the name to a directory in the
+// home directory of the user. A mark that no skill load renewed for SESSION_DAYS
+// goes, so the directory stays small. On an error there is no mark, and the
+// checks stay off.
 const SESSION_DAYS = 30;
 
 function recordSession(dataDirectory, event) {
@@ -174,6 +190,10 @@ function main() {
     recordSession(process.env.CLAUDE_PLUGIN_DATA, skillRead(readFirstFile([0])));
     return;
   }
+  if (args[0] === '--skill-activated') {
+    recordSession(process.env.CLAUDE_PLUGIN_DATA, skillActivated(readFirstFile([0])));
+    return;
+  }
   process.stdout.write(sessionText(args.includes('--skill-pointer'), pluginRoot, __dirname));
 }
 
@@ -190,5 +210,6 @@ module.exports = {
   readFirstFile,
   recordSession,
   sessionText,
+  skillActivated,
   skillRead,
 };

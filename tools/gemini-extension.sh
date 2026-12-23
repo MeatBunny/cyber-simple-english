@@ -8,3 +8,8 @@ tree=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:?usage: gemini-extension.sh <directory>}
 mkdir "$out"
 cp -R "$tree/LICENSE" "$tree/skills" "$tree/.gemini-extension/." "$out"
+# The files that the hooks run and read.
+mkdir -p "$out/src/hooks" "$out/evals" "$out/tools/ste-dictionary"
+cp "$tree/src/hooks/cyber-simple-english-activate.js" "$tree/src/hooks/lint_hook.py" "$tree/src/hooks/package.json" "$out/src/hooks"
+cp "$tree/evals/ste_lint.py" "$tree/evals/slop.tsv" "$out/evals"
+cp "$tree/tools/ste-dictionary/ste_dict_lint.py" "$out/tools/ste-dictionary"

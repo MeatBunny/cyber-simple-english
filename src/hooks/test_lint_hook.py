@@ -347,14 +347,14 @@ def patch(body, **event):
     return {"hook_event_name": "PostToolUse", "tool_name": "apply_patch",
             "tool_input": {"command": f"*** Begin Patch\n{body}*** End Patch\n"}, **event}
 
-def context(result):
-    """The report as Codex reads it: additionalContext on stdout, exit status 0, nothing on stderr."""
+def context(result, name="PostToolUse"):
+    """The report as Codex and Gemini CLI read it: additionalContext on stdout, exit status 0, nothing on stderr."""
     code, out, err = result
     assert code == 0 and err == "", (code, err)
     if not out:
         return ""
     output = json.loads(out)
-    assert list(output) == ["hookSpecificOutput"] and output["hookSpecificOutput"]["hookEventName"] == "PostToolUse", out
+    assert list(output) == ["hookSpecificOutput"] and output["hookSpecificOutput"]["hookEventName"] == name, out
     return output["hookSpecificOutput"]["additionalContext"]
 
 def test_a_codex_patch_that_adds_a_file_gets_the_report_on_the_whole_file():
@@ -486,6 +486,104 @@ def test_a_codex_event_that_is_not_a_patch_is_quiet():
                            {"command": "*** Update File: notes.md\n@@\n+x\n*** Move to\n*** Add File"}):
             event = {"hook_event_name": "PostToolUse", "tool_name": "apply_patch", "tool_input": tool_input, "cwd": d}
             assert run(event) == (0, "", ""), tool_input
+
+def gemini(tool, tool_input, **event):
+    """An AfterTool event as Gemini CLI sends it. write_file and replace have the tool_input of a Write and an Edit."""
+    return {"hook_event_name": "AfterTool", "tool_name": tool, "tool_input": tool_input,
+            "tool_response": {"llmContent": "ok", "returnDisplay": "ok"}, **event}
+
+def test_a_gemini_write_of_a_new_file_gets_the_same_report_as_in_claude_code():
+    with tempfile.TemporaryDirectory() as d:
+        path = write_slop(d)
+        text = context(run(gemini("write_file", {"file_path": path, "content": SLOP})), "AfterTool")
+        relative = context(run(gemini("write_file", {"file_path": "notes.md", "content": SLOP}, cwd=d)), "AfterTool")
+        claude = run(post(path))[2]
+        event = gemini("write_file", {"file_path": path, "content": "It has been done.\n"})
+        pathlib.Path(path).write_text("It has been done.\n", encoding="utf-8")
+        assert run(event) == (0, "", "")
+        tense = context(run(event, env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"}), "AfterTool")
+    assert text.startswith("cyber-simple-english: notes.md has ") and "line 1, banned_modal: should" in text, text
+    assert text.endswith("The listed text does not follow the Cyber Simple English rules."
+                         " The agent corrects these findings only in the text that the agent wrote."), text
+    assert relative == text and claude == text + "\n" and "line 1, perfect_tense: has been" in tense, (relative, claude, tense)
+
+def test_a_gemini_replace_of_one_line_reports_only_that_line():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You might wait.\n\nIt is robust.\n", encoding="utf-8")
+        edit = {"file_path": str(path), "instruction": "Tell the reader to wait.", "old_string": "Wait.",
+                "new_string": "You might wait.", "allow_multiple": False}
+        text = context(run(gemini("replace", edit)), "AfterTool")
+        path.write_text(OLD + "Wait for the scan.\n\nIt is robust.\n", encoding="utf-8")
+        assert run(gemini("replace", {**edit, "new_string": "Wait for the scan."})) == (0, "", "")
+        # Gemini CLI runs the hook after a tool that failed too. The file then holds only older text.
+        path.write_text(OLD + "It is robust.\n", encoding="utf-8")
+        error = {"llmContent": "Failed to edit.", "error": {"message": "0 occurrences found for old_string", "type": "edit_no_occurrence_found"}}
+        assert "notes.md has" in context(run(gemini("replace", edit)), "AfterTool")
+        assert run(gemini("replace", edit, tool_response=error)) == (0, "", "")
+    assert text.startswith("cyber-simple-english: the new text in notes.md has 1 STE violations and 0 cyber term(s)"), text
+    assert "line 5, banned_modal: might" in text, text
+    assert "line 1" not in text and "robust" not in text and "remediate" not in text, text
+
+def test_a_gemini_replace_names_the_protected_items_that_it_removed():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "steps.md")
+        path.write_text("Read the log on port 22.\nRestart the service.\n", encoding="utf-8")
+        text = context(run(gemini("replace", {"file_path": str(path), "instruction": "Shorten the step.",
+                                              "old_string": "Run `systemctl restart sshd` to restart the service.",
+                                              "new_string": "Restart the service."})), "AfterTool")
+    assert text.startswith("cyber-simple-english: the edit removed 1 protected item(s) from steps.md."), text
+    assert "removed: systemctl restart sshd" in text and "removed: 22" not in text, text
+
+def test_a_gemini_event_gets_no_report_for_other_files_and_excluded_paths():
+    with tempfile.TemporaryDirectory() as d:
+        write = lambda path: gemini("write_file", {"file_path": path, "content": SLOP}, cwd=d)
+        assert run(write(write_slop(d, "tool.py"))) == (0, "", "")
+        assert run(write(write_slop(pathlib.Path(d, ".claude"), "MEMORY.md"))) == (0, "", "")
+        assert run(write(write_slop(d)), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
+        assert run(write("missing.md")) == (0, "", "")
+        for tool_input in (None, "text", 7, [], {}, {"content": SLOP}, {"file_path": None}, {"file_path": 7},
+                           {"file_path": "notes.md", "new_string": 7}):
+            event = {"hook_event_name": "AfterTool", "tool_name": "write_file", "tool_input": tool_input, "cwd": d}
+            assert run(event) == (0, "", ""), tool_input
+
+def load_gemini_skill(data, name, session="s1", script=ACTIVATE, **event):
+    """Run the activation script as Gemini CLI does after an activate_skill call."""
+    event = {"hook_event_name": "AfterTool", "tool_name": "activate_skill", "session_id": session, "tool_input": {"name": name},
+             "tool_response": {"llmContent": "<activated_skill>"}, **event}
+    subprocess.run(["node", str(script), "--skill-activated"], input=json.dumps(event), capture_output=True, text=True,
+                   check=True, env={**os.environ, "CLAUDE_PLUGIN_DATA": data})
+
+def test_the_gemini_file_check_is_off_until_the_agent_activates_the_skill():
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        event = gemini("write_file", {"file_path": write_slop(d), "content": SLOP}, session_id="s1")
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        assert run(event, env=env) == (0, "", "")
+        load_gemini_skill(data, "skill-creator")
+        load_gemini_skill(data, "cyber-simple-english", "s2")
+        load_gemini_skill(data, "cyber-simple-english", tool_response={"error": {"message": "The skill is disabled."}})
+        assert run(event, env=env) == (0, "", "")
+        load_gemini_skill(data, "cyber-simple-english")
+        assert "notes.md has" in context(run(event, env=env), "AfterTool")
+        for value, on in (("on", True), ("off", False), ("", True)):
+            assert bool(context(run(event, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}), "AfterTool")) == on, value
+        for value, on in (("on", True), ("off", False), ("", False)):
+            other = {**event, "session_id": "s3"}
+            assert bool(context(run(other, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}), "AfterTool")) == on, value
+
+def test_the_gemini_extension_holds_each_file_that_its_hooks_read():
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        extension = pathlib.Path(d, "extension")
+        subprocess.run(["sh", str(HERE.parent.parent / "tools" / "gemini-extension.sh"), str(extension)], check=True)
+        path = pathlib.Path(d, "runbook.md")
+        # Only evals/slop.tsv holds "tapestry", and only the term table holds "remediate".
+        path.write_text("It is a tapestry of tools.\nThen remediate the host.\n", encoding="utf-8")
+        load_gemini_skill(data, "cyber-simple-english", script=extension / "src" / "hooks" / "cyber-simple-english-activate.js")
+        event = gemini("write_file", {"file_path": str(path)}, session_id="s1")
+        r = subprocess.run([sys.executable, str(extension / "src" / "hooks" / "lint_hook.py")], input=json.dumps(event),
+                           capture_output=True, text=True, env={**os.environ, **CLEAN, "CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data})
+        text = context((r.returncode, r.stdout, r.stderr), "AfterTool")
+    assert "line 1, slop_word: tapestry" in text and "cyber term: remediate" in text, text
 
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)

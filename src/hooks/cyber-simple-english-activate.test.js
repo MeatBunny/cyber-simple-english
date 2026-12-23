@@ -14,6 +14,7 @@ const {
   readFirstFile,
   recordSession,
   sessionText,
+  skillActivated,
   skillRead,
 } = require('./cyber-simple-english-activate');
 
@@ -236,6 +237,60 @@ test('the Gemini CLI extension holds the skill and a short context file with no 
   const skill = path.join('skills', 'cyber-simple-english');
   assert.equal(fs.readFileSync(path.join(directory, skill, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(SKILL_DIR, 'SKILL.md'), 'utf8'));
   assert.ok(fs.existsSync(path.join(directory, skill, 'references', 'cyber-terms.md')));
+});
+
+test('a Gemini CLI activate_skill call for this skill marks the session', () => {
+  const activate = (name, extra) => JSON.stringify({ hook_event_name: 'AfterTool', tool_name: 'activate_skill', session_id: 's1', tool_input: { name }, tool_response: { llmContent: '<activated_skill>' }, ...extra });
+  assert.equal(skillActivated(activate('cyber-simple-english')).session_id, 's1');
+  assert.equal(skillActivated(activate('cyber-simple-english', { tool_response: undefined })).session_id, 's1');
+  const inputs = ['', 'not json', '{}', '{"tool_name": "activate_skill"}', '{"tool_name": "activate_skill", "tool_input": "text"}',
+    activate('skill-creator'), activate('not-cyber-simple-english'), activate(7), activate('cyber-simple-english', { tool_name: 'read_file' }),
+    activate('cyber-simple-english', { tool_response: { error: { message: 'Skill not found.' } } })];
+  for (const input of inputs) {
+    assert.equal(skillActivated(input), null, input);
+  }
+});
+
+// Gemini CLI skips an extension when a file in its directory is new or changed.
+const filesOf = (directory) => fs.readdirSync(directory, { recursive: true }).sort();
+
+// Gemini CLI puts the path of the extension in ${extensionPath} and runs the command in a shell.
+function geminiHooks(directory, tool) {
+  const hooks = JSON.parse(fs.readFileSync(path.join(directory, 'hooks', 'hooks.json'), 'utf8')).hooks;
+  return hooks.AfterTool.filter((entry) => new RegExp(entry.matcher).test(tool)).flatMap((entry) => entry.hooks);
+}
+
+test('the Gemini CLI extension marks the session after activate_skill and checks a file after a write', () => {
+  const directory = geminiExtension();
+  const files = filesOf(directory);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const names = (tool) => geminiHooks(directory, tool).map((h) => h.name);
+  assert.deepEqual(names('activate_skill'), ['cyber-simple-english-skill-load']);
+  assert.deepEqual([names('write_file'), names('replace')], [['cyber-simple-english-file-check'], ['cyber-simple-english-file-check']]);
+  assert.deepEqual([names('read_file'), names('run_shell_command'), names('mcp_fs_write_file')], [[], [], []]);
+  const run = (tool, event, env) => {
+    const [hook] = geminiHooks(directory, tool);
+    const command = hook.command.replaceAll('${extensionPath}', directory);
+    const out = spawnSync('/bin/sh', ['-c', command], { input: JSON.stringify({ hook_event_name: 'AfterTool', tool_name: tool, session_id: 's1', ...event }), encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, ...env } });
+    return [out.status, out.stdout, out.stderr];
+  };
+  const file = path.join(home, 'notes.md');
+  fs.writeFileSync(file, 'You should simply restart the service.\n');
+  const write = { tool_input: { file_path: file, content: 'You should simply restart the service.\n' } };
+  assert.deepEqual(run('write_file', write), [0, '', '']);
+  assert.deepEqual(run('activate_skill', { tool_input: { name: 'skill-creator' } }), [0, '', '']);
+  assert.ok(!fs.existsSync(path.join(home, '.local')));
+  assert.deepEqual(run('activate_skill', { tool_input: { name: 'cyber-simple-english' } }), [0, '', '']);
+  assert.deepEqual(fs.readdirSync(path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions')), ['s1']);
+  const [status, stdout, stderr] = run('write_file', write);
+  assert.deepEqual([status, stderr], [0, '']);
+  assert.match(JSON.parse(stdout).hookSpecificOutput.additionalContext, /^cyber-simple-english: notes\.md has /);
+  assert.deepEqual(run('write_file', write, { CYBER_SIMPLE_ENGLISH_CHECKS: 'off' }), [0, '', '']);
+  assert.deepEqual(filesOf(directory), files);
+  // Gemini CLI reads the stderr of a failed command as a decision. A system with no node or python3 stays quiet.
+  for (const tool of ['activate_skill', 'write_file']) {
+    assert.deepEqual(run(tool, write, { PATH: path.join(home, 'no-such-directory') }), [0, '', ''], tool);
+  }
 });
 
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {

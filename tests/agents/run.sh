@@ -4,7 +4,8 @@
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
 # headless prompt, and checks what reached the fake. For Codex, it runs the prompt a
-# second time in the terminal UI. Never run it on a workstation.
+# second time in the terminal UI. For Gemini CLI, it first runs the prompt with the
+# checks off. Never run it on a workstation.
 # Exit status: 0 every check passed, 1 a check failed, 2 the run broke.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
@@ -66,7 +67,8 @@ rule_block="Two registers, each with its own rules."
 note=$(cat "$tree/rules/AGENTS.md")
 
 # True when a request carries the text in the message that returns a tool result (an
-# Anthropic tool_result block or an OpenAI tool message) or in a message after it.
+# Anthropic tool_result block, an OpenAI tool message or a Gemini functionResponse part)
+# or in a message after it.
 # Claude Code sends a PostToolUse finding as a separate message after the tool result.
 after_tool_result() {
   python3 - "$log" "$1" <<'EOF'
@@ -74,10 +76,12 @@ import json, sys
 log, text = sys.argv[1], sys.argv[2]
 for line in open(log, encoding="utf-8"):
     body = json.loads(line)["body"]
+    body = body if isinstance(body, dict) else {}
     seen = False
-    for m in body.get("messages", []) if isinstance(body, dict) else []:
+    for m in (body.get("messages") or []) + (body.get("contents") or []):
         blocks = m.get("content") if isinstance(m.get("content"), list) else []
         seen = seen or m.get("role") == "tool" or any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks)
+        seen = seen or any("functionResponse" in p for p in m.get("parts") or [])
         if seen and text in json.dumps(m):
             sys.exit(0)
 sys.exit(1)
@@ -109,6 +113,13 @@ for line in open(log, encoding="utf-8"):
 sys.exit(1)
 EOF
 }
+
+# The mark of the session whose JSON output Gemini CLI wrote to the file.
+gemini_mark() {
+  echo "$home/.local/state/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["session_id"])' "$1")"
+}
+# Runs a check on the requests of the Gemini CLI session that had the checks off.
+off() { local log=$results/off/requests.jsonl; "$@"; }
 
 # Install the agent and this tree while the user can still reach the network.
 case $agent in
@@ -239,6 +250,18 @@ check "a vendor address is unreachable for the test user" \
 nft list table inet cse_test >"$results/firewall-before.txt"
 : >"$log"
 
+# Gemini CLI: a first session with the checks off. Its fake model loads the skill and writes the same
+# file, so a quiet hook shows that the variable reaches the hooks of the extension.
+if [ "$agent" = gemini ]; then
+  mkdir "$results/off"
+  as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy CYBER_SIMPLE_ENGLISH_CHECKS=off \
+    timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json \
+    </dev/null >"$results/off/output.json" 2>"$results/off/stderr.txt" || echo "exit status $?" >>"$results/off/stderr.txt"
+  mv "$log" "$results/off/requests.jsonl"
+  [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/off/out.md"
+  : >"$log"
+fi
+
 set +e
 case $agent in
   claude)
@@ -291,6 +314,7 @@ if [ "$agent" = codex ]; then
 fi
 nft list table inet cse_test >"$results/firewall.txt"
 cp -a "$work" "$results/work"
+[ ! -d "$home/.local/state" ] || cp -a "$home/.local/state" "$results/state"
 
 check "the agent exited with status 0" test "$(cat "$results/exit-code.txt")" = 0
 check "out.md exists" test -s "$work/out.md"
@@ -340,6 +364,15 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     # Gemini CLI lists a skill by its name, its description and the path of its SKILL.md.
     check "the skill of the extension is listed in the system prompt" \
       in_request system "$skill_desc" "/.gemini/extensions/cyber-simple-english/skills/cyber-simple-english/SKILL.md"
+    # The fake model loads the skill with activate_skill before the write. The file check runs only after that.
+    check "the activate_skill call left a mark for the session" test -f "$(gemini_mark "$results/output.jsonl")"
+    # Gemini CLI appends the context of an AfterTool hook to the result of the tool.
+    check "the lint finding reaches the model in the write's tool result" after_tool_result "<hook_context>cyber-simple-english: out.md has"
+    check "the finding ends with the closing line of the report" \
+      in_request user "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote.</hook_context>"
+    check "with CYBER_SIMPLE_ENGLISH_CHECKS=off, the agent wrote out.md in a session that has a mark" \
+      test -s "$results/off/out.md" -a -f "$(gemini_mark "$results/off/output.json")"
+    check "with CYBER_SIMPLE_ENGLISH_CHECKS=off, no request carries a finding" off not in_request any "cyber-simple-english: out.md has"
     ;;
   copilot|goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"

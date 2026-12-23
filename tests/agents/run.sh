@@ -3,7 +3,7 @@
 # Agents: claude, opencode, codex, gemini, copilot, goose, agy.
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
-# headless prompt, and checks what reached the fake. For Codex and Gemini CLI, it runs
+# headless prompt, and checks what reached the fake. For Codex, Gemini CLI and OpenCode, it runs
 # the prompt one more time in the terminal UI. For Gemini CLI, it first runs the prompt
 # with the checks off. For Copilot CLI, it first runs the prompt with a model of the
 # Codex family. Never run it on a workstation.
@@ -158,12 +158,13 @@ agy_mark() {
   echo "$home/.gemini/antigravity-cli/plugin_data/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["conversation_id"])' "$1")"
 }
 
-# codex exec prints no hook message, and gemini -p prints it only to standard error. The terminal UI
-# shows the message of the reply check, so one more session runs there, in tmux. This is its command,
-# without the prompt.
+# codex exec prints no hook message, and gemini -p prints it only to standard error. opencode run does
+# not load the part of the plugin for the terminal UI. The terminal UI shows the message of the reply
+# check, so one more session runs there, in tmux. This is its command, without the prompt.
 case $agent in
   codex) tui="CODEX_HOME=$home/.codex FAKE_API_KEY=dummy codex --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust" ;;
   gemini) tui="GOOGLE_GEMINI_BASE_URL=$url GEMINI_API_KEY=dummy gemini --yolo --skip-trust -m fake-model -i" ;;
+  opencode) tui="FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 opencode --auto -p" ;;
   *) tui= ;;
 esac
 
@@ -371,6 +372,7 @@ fi
 nft list table inet cse_test >"$results/firewall.txt"
 cp -a "$work" "$results/work"
 [ ! -d "$home/.local/state" ] || cp -a "$home/.local/state" "$results/state"
+[ ! -d "$home/.local/share/opencode/log" ] || cp -a "$home/.local/share/opencode/log" "$results/log"
 [ ! -d "$home/.copilot/plugin-data" ] || cp -a "$home/.copilot/plugin-data" "$results/plugin-data"
 [ ! -d "$home/.gemini/antigravity-cli/plugin_data" ] || cp -a "$home/.gemini/antigravity-cli/plugin_data" "$results/plugin-data"
 
@@ -406,6 +408,10 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     # The fake model then adds one line with the edit tool. The other line of the file has the word "leverage".
     check "after the edit, the finding covers only the new text" \
       tool_result_without "cyber-simple-english: the new text in out.md has 1 STE violations" "leverage"
+    # The part of the plugin for the terminal UI shows the message as a toast.
+    check "the message of the reply check is on the screen of the terminal UI" has "cyber-simple-english reply check: " "$results/screen.txt"
+    # A message that goes to the model is in a request.
+    check "the reply check sends nothing to the model" not in_request any "cyber-simple-english reply check"
     ;;
   codex)
     # The fake model reads SKILL.md before the patch. The file check and the Stop check run only after that.

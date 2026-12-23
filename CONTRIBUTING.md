@@ -62,7 +62,7 @@ If the `cse-test` network or the golden Ubuntu 24.04 image in `/var/lib/libvirt/
 
 The results are in `scratch/agent-tests/<run id>/<agent>/`. The file `assertions.txt` has one PASS or FAIL line for each check. The folder also holds the agent version, the request log of the fake model, and the agent output.
 
-In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, nftables, and bzip2, run `sudo tests/agents/run.sh claude` from a copy of the repository. Give one agent name. The results are then in `/var/tmp/cse-results/`. The Codex and Gemini CLI tests also need tmux, because they read the message of the reply check on the screen of the terminal UI. If tmux is missing, the script installs it with `apt-get`.
+In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, nftables, and bzip2, run `sudo tests/agents/run.sh claude` from a copy of the repository. Give one agent name. The results are then in `/var/tmp/cse-results/`. The Codex, Gemini CLI, and OpenCode tests also need tmux. They read the message of the reply check on the screen of the terminal UI. If tmux is missing, the script installs it with `apt-get`.
 
 ## Release process
 

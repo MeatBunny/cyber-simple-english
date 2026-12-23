@@ -48,7 +48,7 @@ In Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, and OpenCode, the c
 - If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
 - At each skill load, the script removes the files that are older than 30 days.
 - `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
-- The OpenCode plugin reads the variable from the environment of the OpenCode server. The background service of OpenCode does not get the environment of the shell. `opencode service set env` sets a variable for the service.
+- The file check of the OpenCode plugin reads the variable from the environment of the OpenCode server. The background service of OpenCode does not get the environment of the shell. `opencode service set env` sets a variable for the service. The reply check of the plugin runs in the terminal UI and reads the variable from the environment of the shell.
 
 ## Trace an edit
 
@@ -111,5 +111,7 @@ Gemini CLI has no `Stop` event. Its `AfterAgent` hook reads the final text of th
 Copilot CLI has no reply check. Its `agentStop` hook gets the path of a session log and no reply text. The documentation of Copilot CLI does not give the format of that log.
 
 Antigravity has no reply check. Its `Stop` hook gets no reply text. The only answer that Antigravity reads from that hook, `continue`, keeps the agent running.
+
+OpenCode has no `Stop` hook. The OpenCode plugin has [a part](../src/opencode/tui.js) that runs in the terminal UI. At the event `session.execution.succeeded`, that part reads the last assistant message of the session. It sends the text to the Python hook as a `Stop` event and shows the `systemMessage` as a toast. A toast adds no message and no turn to the session. `opencode run` has no terminal UI, so it shows no message.
 
 The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.

@@ -1,20 +1,20 @@
 // OpenCode plugin for Cyber Simple English, for the plugin API of OpenCode 2.
 //
 // Add the absolute path of this directory to the "plugins" array of opencode.json.
-// OpenCode loads index.js from the directory. The plugin does what two hooks do in
-// Claude Code:
+// OpenCode loads index.js from the directory in its server, and tui.js in the
+// terminal UI. This server part does what two hooks do in Claude Code:
 // - It marks the session where the skill tool loads the skill.
 // - After a write or an edit of a Markdown file in such a session, it runs the file
 //   check (lint_hook.py) and adds the report to the tool result. The check is advisory.
+// tui.js runs the reply check.
 //
 // The session text and the skill do not come from this plugin: see "OpenCode" in
-// docs/agent-integrations.md. OpenCode has no check of the chat reply.
+// docs/agent-integrations.md.
 
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import activate from '../hooks/cyber-simple-english-activate.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = 'cyber-simple-english';
@@ -63,12 +63,25 @@ export function fileCheck(event, cwd) {
   return run.status === 2 ? run.stderr.trim() : '';
 }
 
+// The message of the reply check for the final reply of a turn, or ''. tui.js shows it.
+export function replyCheck(sessionID, reply) {
+  const run = hook({ hook_event_name: 'Stop', session_id: sessionID, last_assistant_message: reply });
+  try {
+    return JSON.parse(run.stdout).systemMessage || '';
+  } catch (error) {
+    // No message: the reply is clean, the checks are off, or python3 is missing.
+    return '';
+  }
+}
+
 // True when the skill tool loaded this skill. An MCP server gives the ID a prefix.
 export function skillLoaded(event) {
   return event.tool === 'skill' && event.status === 'completed' && /(^|[/:])cyber-simple-english$/.test((event.input || {}).id);
 }
 
 async function setup(context) {
+  // The hook script is a CommonJS module, and the terminal UI of OpenCode cannot load it. tui.js imports this file, so the import is here and not at the top.
+  const { default: activate } = await import('../hooks/cyber-simple-english-activate.js');
   await context.tool.hook('execute.after', quiet((event) => {
     if (skillLoaded(event)) {
       activate.recordSession(dataDirectory(), { session_id: event.sessionID });

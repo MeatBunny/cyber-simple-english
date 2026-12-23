@@ -69,6 +69,9 @@ filler), and return a systemMessage only when the reply breaks it. Always exit 0
 
 AfterAgent in Gemini CLI: the same check on `prompt_response`. A "decision" field or exit
 status 2 starts a retry turn there, so the hook prints only the systemMessage.
+
+The end of a turn in OpenCode: the part of the plugin for the terminal UI sends a Stop event with
+the last assistant message, and shows the systemMessage as a toast.
 """
 import bisect
 import fnmatch

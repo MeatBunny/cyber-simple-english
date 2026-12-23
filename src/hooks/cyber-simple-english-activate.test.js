@@ -544,6 +544,63 @@ test('the OpenCode plugin checks a Markdown file only in a session where the ski
   }
 });
 
+test('the OpenCode plugin shows the message of the reply check in the terminal UI', async () => {
+  const { default: plugin, finalReply } = await import('../opencode/tui.js');
+  assert.deepEqual(Object.keys(plugin), ['id', 'setup']);
+  // The messages of a session of OpenCode 2.6.7: the last one marks the end of the turn.
+  const messages = (text) => [
+    { type: 'user', text: 'Write a note.' },
+    { type: 'assistant', content: [{ type: 'text', text: 'Great question!' }, { type: 'tool', name: 'write' }] },
+    { type: 'assistant', content: [{ type: 'reasoning', text: '**think**' }, { type: 'text', text }, { type: 'text', text: 'Done.' }] },
+    { type: 'idle', outcome: 'succeeded' },
+  ];
+  assert.equal(finalReply(messages('I wrote out.md.')), 'I wrote out.md.\nDone.');
+  assert.equal(finalReply([{ type: 'user', text: 'x' }]), '');
+  assert.equal(finalReply([{ type: 'assistant', content: [{ type: 'tool', name: 'write' }] }]), '');
+  assert.equal(finalReply(undefined), '');
+
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const saved = { HOME: process.env.HOME, PATH: process.env.PATH };
+  process.env.HOME = home;
+  const toasts = [];
+  const handlers = {};
+  const sessions = { ses_a: messages('Great question! I wrote out.md.'), ses_b: messages('I wrote out.md.') };
+  const context = {
+    data: {
+      on: (name, callback) => { handlers[name] = callback; return 'stop'; },
+      session: { message: { sync: async (id) => { if (!sessions[id]) throw new Error('no session'); }, list: (id) => sessions[id] } },
+    },
+    ui: { toast: { show: (toast) => toasts.push(toast) } },
+  };
+  // setup() returns the function that stops the listener, so OpenCode can unload the plugin.
+  assert.equal(plugin.setup(context), 'stop');
+  assert.deepEqual(Object.keys(handlers), ['session.execution.succeeded']);
+  const end = (sessionID) => handlers['session.execution.succeeded']({ type: 'session.execution.succeeded', data: { sessionID } });
+  try {
+    // No skill load in the session: the check is off.
+    assert.equal(await end('ses_a'), undefined);
+    assert.deepEqual(toasts, []);
+    recordSession(path.join(home, '.local', 'state', 'cyber-simple-english'), { session_id: 'ses_a' });
+    recordSession(path.join(home, '.local', 'state', 'cyber-simple-english'), { session_id: 'ses_b' });
+    await end('ses_a');
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0].message, 'cyber-simple-english reply check: a filler opener. Replies use prose or a list, ASCII punctuation, and no headers, bold, tables, or filler.');
+    // A clean reply, a session that the terminal UI cannot read, an event with no data, and a system with no python3.
+    await end('ses_b');
+    await end('ses_c');
+    assert.equal(await handlers['session.execution.succeeded']({}), undefined);
+    process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'off';
+    await end('ses_a');
+    delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
+    process.env.PATH = path.join(home, 'no-such-directory');
+    await end('ses_a');
+    assert.equal(toasts.length, 1);
+  } finally {
+    Object.assign(process.env, saved);
+    delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
+  }
+});
+
 test('main() finds the skill under PLUGIN_ROOT (Codex)', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-hook-'));
   const dir = path.join(root, 'skills', 'cyber-simple-english');

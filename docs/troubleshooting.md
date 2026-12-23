@@ -40,13 +40,14 @@ Inspect the write result for three findings. In Codex, Gemini CLI, Copilot CLI, 
 | `CYBER_SIMPLE_ENGLISH_STRICT` | Off | Set to `1` to check perfect tenses and changes among verification verbs. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude` directory. |
 
-The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. The OpenCode plugin reads the variables in the OpenCode server. For the background service of OpenCode, run `opencode service set env NAME VALUE` and then `opencode service restart`. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the reply check.
+The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. The file check of OpenCode reads the variables in the OpenCode server. For the background service of OpenCode, run `opencode service set env NAME VALUE` and then `opencode service restart`. The reply check of OpenCode reads `CYBER_SIMPLE_ENGLISH_CHECKS` in the terminal UI, from the environment of your shell. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the reply check.
 
 ## Unexpected results
 
 - A step passes the hook but fails the procedural check. The hook uses descriptive limits. Run the [procedural example](linting.md#try-a-failing-step-and-its-correction) for step-specific results.
 - A rewrite loses a repeated value. The comparison counts distinct values. Check the number of occurrences and their order in both files.
 - `codex exec` shows no message from the reply check. `codex exec` prints no hook message. Use the terminal UI of Codex to see the message.
+- `opencode run` shows no message from the reply check. The reply check of OpenCode runs in the terminal UI. Start `opencode` to see the message.
 - Copilot CLI shows no message from the reply check. The Copilot CLI plugin has no reply check.
 - Antigravity shows no message from the reply check. The Antigravity plugin has no reply check.
 - The reply check reports a problem but the command exits with status 0. Check the [five counts in the reply gate](linting.md#select-a-check). The automatic hook also flags filler. Its warnings do not change the command's exit status.

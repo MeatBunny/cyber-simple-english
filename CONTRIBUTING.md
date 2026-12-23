@@ -58,7 +58,7 @@ To run the tests in VMs, copy `tests/agents/local.sh.example` to `tests/agents/l
 tests/agents/vm.sh
 ```
 
-If the `cse-test` network or the golden Ubuntu 24.04 image in `/var/lib/libvirt/images/cse/` is missing, the script makes it. It rebuilds the image after 30 days and after a change to the image setup in the script. It starts one VM with 4 GB of RAM for each agent and destroys each VM after its run. If the new VMs and the running VMs need more RAM than the host has, the host is busy. Exit status 0 means that all checks passed, 1 that a check failed, and 2 that the host was busy or the run broke.
+If the `cse-test` network or the golden Ubuntu 24.04 image in `/var/lib/libvirt/images/cse/` is missing, the script makes it. It rebuilds the image after 30 days and after a change to the image setup in the script. If the network has no `no-ping` option for its DHCP server and no VM of the tests exists, the script makes the network again. It starts one VM with 4 GB of RAM for each agent and destroys each VM after its run. If the new VMs and the running VMs need more RAM than the host has, the host is busy. Exit status 0 means that all checks passed, 1 that a check failed, and 2 that the host was busy or the run broke.
 
 The results are in `scratch/agent-tests/<run id>/<agent>/`. The file `assertions.txt` has one PASS or FAIL line for each check. The folder also holds the agent version, the request log of the fake model, and the agent output. Two files are for work on the speed of the tests. The file `times.txt` has the time of each step of the run, and `boot.txt` has the boot times of the test machine.
 

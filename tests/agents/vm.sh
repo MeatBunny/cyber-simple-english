@@ -26,8 +26,18 @@ v() {
 }
 
 net() {
+  # dnsmasq probes an address for 3 seconds before it offers the address, for one new VM at a time. no-ping stops the probe.
+  # A network without the option is made again, unless a VM of the tests exists.
+  if v net-list --all --name | grep -x "$NET" >/dev/null && ! v net-dumpxml "$NET" | grep no-ping >/dev/null; then
+    if v list --all --name | grep '^cse-' >/dev/null; then
+      echo "the $NET network has no no-ping option, but a VM of the tests exists: kept" >&2
+    else
+      ! v net-list --name | grep -x "$NET" >/dev/null || v net-destroy "$NET" >/dev/null
+      v net-undefine "$NET" >/dev/null
+    fi
+  fi
   v net-list --all --name | grep -x "$NET" >/dev/null || v net-define /dev/stdin <<EOF
-<network>
+<network xmlns:dnsmasq='http://libvirt.org/schemas/network/dnsmasq/1.0'>
   <name>$NET</name>
   <forward mode='nat'/>
   <bridge name='virbr-cse' stp='on' delay='0'/>
@@ -38,6 +48,9 @@ net() {
       </range>
     </dhcp>
   </ip>
+  <dnsmasq:options>
+    <dnsmasq:option value='no-ping'/>
+  </dnsmasq:options>
 </network>
 EOF
   v net-autostart "$NET" >/dev/null

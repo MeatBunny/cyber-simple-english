@@ -13,7 +13,7 @@ First check whether your installation includes a session hook. A ZIP or skills C
 | Gemini CLI does not list the skill | Check `/extensions list` for `cyber-simple-english`. If the extension is missing, [install it](agent-integrations.md#gemini-cli) and start a new session. Then look for the skill in `/skills list`. |
 | Copilot CLI does not list the skill | Check `/plugin list` for `cyber-simple-english`. If the plugin is missing, [install it](agent-integrations.md#github-copilot-cli) and start a new session. Then look for the skill in `/skills list`. |
 | Goose cannot find the skill | Run the [skills installer](agent-integrations.md#goose) and select Goose. Look for the skill in the skill list of Goose. |
-| OpenCode applies no rules | The `instructions` entry loads only a short text about the skill. Run the [skills installer](agent-integrations.md#opencode) and select OpenCode. Then restart OpenCode. |
+| OpenCode applies no rules | The rules load with the skill. An `instructions` entry loads only a short text about the skill. [Install the plugin](agent-integrations.md#opencode), or run the skills installer and select OpenCode. Then restart OpenCode. |
 | Antigravity shows no term table on startup | The rule loads for security text. Check that both rules are present and request a security rewrite. |
 | Claude Code cannot find the output style | Use the [full style name](agent-integrations.md#claude-code) in the configuration. Check the selected style in `/config`. |
 
@@ -27,7 +27,7 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, or OpenCode 2 with its file plugin. In each of them, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, or OpenCode 2 with its plugin. In each of them, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 

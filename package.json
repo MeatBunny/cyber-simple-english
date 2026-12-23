@@ -1,0 +1,7 @@
+{
+  "name": "cyber-simple-english",
+  "exports": {
+    ".": "./src/opencode/index.js",
+    "./tui": "./src/opencode/tui.js"
+  }
+}

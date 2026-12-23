@@ -1,23 +1,28 @@
 // OpenCode plugin for Cyber Simple English, for the plugin API of OpenCode 2.
 //
-// Add the absolute path of this directory to the "plugins" array of opencode.json.
-// OpenCode loads index.js from the directory in its server, and tui.js in the
-// terminal UI. This server part does what two hooks do in Claude Code:
+// "opencode plugin add" installs the repository as a package. The package.json in the
+// root of the repository names this file as the server part and tui.js as the part for
+// the terminal UI. If the "plugins" array of opencode.json holds the absolute path of
+// this directory, OpenCode loads the two files by their names.
+// This server part does what the hooks and the plugin files do in Claude Code:
+// - It registers the skill of this repository.
+// - It adds the session text (rules/AGENTS.md) to the system instructions of each request.
 // - It marks the session where the skill tool loads the skill.
 // - After a write or an edit of a Markdown file in such a session, it runs the file
 //   check (lint_hook.py) and adds the report to the tool result. The check is advisory.
 // tui.js runs the reply check.
-//
-// The session text and the skill do not come from this plugin: see "OpenCode" in
-// docs/agent-integrations.md.
 
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '..', '..');
 const SKILL = 'cyber-simple-english';
+// The first sentence of each session text.
+const INSTALLED = 'The cyber-simple-english skill is installed.';
 // OpenCode gives a plugin no data directory. The session marks go to the directory that the Gemini CLI extension uses.
 const dataDirectory = () => path.join(os.homedir(), '.local', 'state', SKILL);
 
@@ -79,7 +84,32 @@ export function skillLoaded(event) {
   return event.tool === 'skill' && event.status === 'completed' && /(^|[/:])cyber-simple-english$/.test((event.input || {}).id);
 }
 
+// The skill of this repository, in the form that the skill editor of OpenCode takes.
+// ponytail: this reads only the front matter of this SKILL.md, with the description in a "|" block. Use a YAML parser if that form changes.
+export function skillInfo(file = path.join(root, 'skills', SKILL, 'SKILL.md')) {
+  const [, front, content] = fs.readFileSync(file, 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  const description = front.match(/^description: \|\n((?: {2}.*\n?)+)/m)[1].replace(/^ {2}/gm, '').trim();
+  return { id: SKILL, name: SKILL, description, path: file, content: content.trim() };
+}
+
+// Adds the session text to the system instructions of a request. An "instructions" entry
+// of opencode.json can load the same text, and then the request already holds it.
+export function addText(system, text) {
+  if (!system.some((part) => String(part.text).includes(INSTALLED))) {
+    system.push({ type: 'text', text });
+  }
+}
+
 async function setup(context) {
+  const skill = quiet(skillInfo)();
+  if (skill) {
+    // A skill directory, such as ~/.agents/skills, can hold the skill too. OpenCode lists one skill for one ID.
+    await context.skill.transform((editor) => editor.add(skill));
+  }
+  const text = quiet(() => fs.readFileSync(path.join(root, 'rules', 'AGENTS.md'), 'utf8').trim())();
+  if (text) {
+    await context.session.hook('context', quiet((event) => addText(event.system, text)));
+  }
   // The hook script is a CommonJS module, and the terminal UI of OpenCode cannot load it. tui.js imports this file, so the import is here and not at the top.
   const { default: activate } = await import('../hooks/cyber-simple-english-activate.js');
   await context.tool.hook('execute.after', quiet((event) => {

@@ -484,8 +484,9 @@ test('the OpenCode plugin checks a Markdown file only in a session where the ski
   const file = path.join(directory, 'runbook.md');
   fs.writeFileSync(file, 'Then remediate the host.\n');
   const hooks = {};
-  await plugin.setup({ location: { directory }, tool: { hook: async (name, callback) => { hooks[name] = callback; } } });
-  assert.deepEqual(Object.keys(hooks), ['execute.after']);
+  const hook = async (name, callback) => { hooks[name] = callback; };
+  await plugin.setup({ location: { directory }, skill: { transform: async () => {} }, session: { hook }, tool: { hook } });
+  assert.deepEqual(Object.keys(hooks), ['context', 'execute.after']);
   const saved = { HOME: process.env.HOME, PATH: process.env.PATH };
   // The plugin keeps the session marks below the home directory.
   process.env.HOME = home;
@@ -542,6 +543,49 @@ test('the OpenCode plugin checks a Markdown file only in a session where the ski
     Object.assign(process.env, saved);
     delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
   }
+});
+
+test('the OpenCode plugin registers the skill and adds the session text one time', async () => {
+  const { default: plugin, skillInfo, addText } = await import('../opencode/index.js');
+  const skill = skillInfo();
+  assert.deepEqual(Object.keys(skill), ['id', 'name', 'description', 'path', 'content']);
+  assert.equal(skill.id, 'cyber-simple-english');
+  assert.equal(skill.path, path.join(SKILL_DIR, 'SKILL.md'));
+  // The description is the whole block of the front matter, and the content is the text after the front matter.
+  assert.match(skill.description, /^Writes or rewrites cybersecurity documentation and training material in\nplain English/);
+  assert.ok(!skill.description.includes('license:') && !skill.description.includes('---'), skill.description);
+  assert.ok(skill.content.startsWith('# Cyber Simple English\n'), skill.content.slice(0, 80));
+  assert.ok(fs.readFileSync(skill.path, 'utf8').endsWith(`${skill.content}\n`));
+  assert.throws(() => skillInfo(path.join(SKILL_DIR, 'no-such-file.md')));
+
+  const text = fs.readFileSync(path.join(SKILL_DIR, '..', '..', 'rules', 'AGENTS.md'), 'utf8').trim();
+  // The package.json in the root names the two parts of the plugin for "opencode plugin add".
+  const manifest = JSON.parse(fs.readFileSync(path.join(SKILL_DIR, '..', '..', 'package.json'), 'utf8'));
+  assert.deepEqual(manifest, { name: 'cyber-simple-english', exports: { '.': './src/opencode/index.js', './tui': './src/opencode/tui.js' } });
+
+  const added = [];
+  const hooks = {};
+  const context = {
+    location: { directory: os.tmpdir() },
+    skill: { transform: async (callback) => callback({ add: (info) => added.push(info) }) },
+    session: { hook: async (name, callback) => { hooks[name] = callback; } },
+    tool: { hook: async (name, callback) => { hooks[name] = callback; } },
+  };
+  await plugin.setup(context);
+  assert.deepEqual(added, [skill]);
+  assert.deepEqual(Object.keys(hooks), ['context', 'execute.after']);
+  // The system instructions of OpenCode 2.6.7 are text parts. One part has no text here.
+  const event = { system: [{ type: 'text', text: 'You are OpenCode.' }, { type: 'text' }] };
+  hooks.context(event);
+  assert.deepEqual(event.system[2], { type: 'text', text });
+  hooks.context(event);
+  assert.equal(event.system.length, 3);
+  // An "instructions" entry loaded the text, inside a longer part: the plugin adds nothing.
+  const loaded = [{ type: 'text', text: `Instructions from: rules/AGENTS.md\n${text}\n\nToday's date` }];
+  addText(loaded, text);
+  assert.equal(loaded.length, 1);
+  // An event with no system instructions breaks nothing.
+  assert.equal(hooks.context({}), undefined);
 });
 
 test('the OpenCode plugin shows the message of the reply check in the terminal UI', async () => {

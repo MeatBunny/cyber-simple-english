@@ -135,6 +135,45 @@ copilot_mark() {
 # Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
 patched() { local log=$results/patch/requests.jsonl; "$@"; }
 
+# The OpenCode plugin as a package in a git repository, as "opencode plugin add" takes it.
+package=git+file://$home/repo
+# Writes the OpenCode configuration: the fake provider, then the given lines.
+opencode_config() {
+  put .config/opencode/opencode.json <<EOF
+{
+  "\$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "fake": {
+      "name": "Fake",
+      "env": ["FAKE_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {"baseURL": "$url/v1"},
+      "models": {"fake-model": {"name": "Fake model"}}
+    }
+  },
+  "model": "fake/fake-model",
+  "update": "disable",
+  "share": "disabled",
+  $1
+}
+EOF
+}
+# One headless OpenCode session.
+opencode_run() {
+  as_user FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 \
+    timeout 300 env -C "$work" opencode run --auto --format json -m fake/fake-model "$prompt"
+}
+# Runs a check on the requests of the OpenCode session that had the installation from a clone.
+clone() { local log=$results/clone/requests.jsonl; "$@"; }
+# True when a request carries the text, and no request carries it two times.
+once() {
+  python3 - "$log" "$1" <<'EOF'
+import json, sys
+text = json.dumps(sys.argv[2])[1:-1]
+counts = [json.dumps(json.loads(line)["body"]).count(text) for line in open(sys.argv[1], encoding="utf-8")]
+sys.exit(0 if counts and max(counts) == 1 else 1)
+EOF
+}
 # The mark of the session whose JSON output OpenCode wrote to the file. Each record holds the session ID.
 opencode_mark() {
   echo "$home/.local/state/cyber-simple-english/sessions/$(head -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionID"])')"
@@ -183,26 +222,19 @@ case $agent in
     { as_user opencode --help; as_user opencode run --help; } >"$results/help.txt" 2>&1
     # OPENCODE_DISABLE_MODELS_FETCH is not in the docs: record if the binary knows it.
     grep -c -a OPENCODE_DISABLE_MODELS_FETCH "$(readlink -f "$home/.opencode/bin/opencode")" >"$results/models-fetch-knob.txt" || [ $? = 1 ]
+    # The package: "opencode plugin add" installs it from a git repository and adds it to the configuration.
+    as_user cp -r "$tree" "$home/repo"
+    rm -rf "$home/repo/.git"
+    as_user git -C "$home/repo" init -q
+    as_user git -C "$home/repo" add -A
+    as_user git -C "$home/repo" -c user.name=test -c user.email=test@example.invalid commit -q -m test
+    opencode_config '"plugins": []'
+    as_user timeout 300 opencode plugin add "$package" >>"$results/install.txt" 2>&1
+    cp "$home/.config/opencode/opencode.json" "$results/plugin-add.json"
+    # The first session has the installation from a clone: the skill from the skills CLI, the
+    # "instructions" entry and the path of the plugin directory.
     skills_add opencode >>"$results/install.txt" 2>&1
-    put .config/opencode/opencode.json <<EOF
-{
-  "\$schema": "https://opencode.ai/config.json",
-  "providers": {
-    "fake": {
-      "name": "Fake",
-      "env": ["FAKE_API_KEY"],
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {"baseURL": "$url/v1"},
-      "models": {"fake-model": {"name": "Fake model"}}
-    }
-  },
-  "model": "fake/fake-model",
-  "update": "disable",
-  "share": "disabled",
-  "instructions": ["$tree/rules/AGENTS.md"],
-  "plugins": ["$tree/src/opencode"]
-}
-EOF
+    opencode_config "\"instructions\": [\"$tree/rules/AGENTS.md\"], \"plugins\": [\"$tree/src/opencode\"]"
     # The configuration as OpenCode resolves it, to show which keys it took.
     as_user env -C "$work" opencode debug config >"$results/config.txt" 2>&1 || echo "exit status $?" >>"$results/config.txt"
     ;;
@@ -323,6 +355,20 @@ if [ "$agent" = copilot ]; then
   : >"$log"
 fi
 
+# OpenCode: a first session with the installation from a clone. The plugin adds the skill and the
+# session text, and the skills CLI and the "instructions" entry add them too. The session shows that
+# the model gets each of them one time. After it, only the package stays installed.
+if [ "$agent" = opencode ]; then
+  mkdir "$results/clone"
+  opencode_run </dev/null >"$results/clone/output.jsonl" 2>"$results/clone/stderr.txt" || echo "exit status $?" >>"$results/clone/stderr.txt"
+  mv "$log" "$results/clone/requests.jsonl"
+  [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/clone/out.md"
+  : >"$log"
+  rm -r "$home/.agents/skills/cyber-simple-english"
+  opencode_config "\"plugins\": [\"$package\"]"
+  as_user timeout 60 opencode service restart >"$results/restart.txt" 2>&1
+fi
+
 set +e
 case $agent in
   claude)
@@ -331,8 +377,7 @@ case $agent in
       timeout 300 env -C "$work" claude -p "$prompt" --output-format stream-json --verbose --permission-mode acceptEdits
     ;;
   opencode)
-    as_user FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 \
-      timeout 300 env -C "$work" opencode run --auto --format json -m fake/fake-model "$prompt"
+    opencode_run
     ;;
   codex)
     as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy \
@@ -396,10 +441,20 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the Stop hook message is in the output" has "cyber-simple-english reply check" "$results/output.jsonl"
     ;;
   opencode)
-    check "the text of rules/AGENTS.md reached the system prompt" in_request system "$note"
+    # Only the package is installed, so the text and the skill come from the plugin.
+    check "the session text of the plugin reached the system prompt" in_request system "$note"
+    check "a request carries the session text one time" once "The cyber-simple-english skill is installed."
     check "no request carries the rule block" not in_request any "$rule_block"
     # OpenCode lists a skill by its ID, its name and its description.
-    check "the skill is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
+    check "the skill of the plugin is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
+    check "a request lists the skill one time" once "<id>cyber-simple-english</id>"
+    # The result of the skill tool lists the files of the skill, so the agent can read the term table.
+    check "the skill tool names the term table in the package" \
+      in_request tool "node_modules/cyber-simple-english/skills/cyber-simple-english/references/cyber-terms.md</file>"
+    check "with the installation from a clone, a request carries the session text one time" clone once "The cyber-simple-english skill is installed."
+    check "with the installation from a clone, a request lists the skill one time" clone once "<id>cyber-simple-english</id>"
+    check "with the installation from a clone, the lint finding reaches the model" \
+      clone in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     # The fake model loads the skill with the skill tool before the write. The file check runs only after that.
     check "the skill call left a mark for the session" test -f "$(opencode_mark "$results/output.jsonl")"
     # The plugin appends the report to the result of the tool.

@@ -11,7 +11,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [Gemini CLI](#gemini-cli) | Included | Short text from a context file | Skill reference | After skill load | After skill load |
 | [GitHub Copilot CLI](#github-copilot-cli) | Included | Short text from a hook | Skill reference | After skill load | No |
 | [Goose](#goose) | Skills CLI | Nothing | Skill reference | No | No |
-| [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | After skill load, with the plugin | After skill load, in the terminal UI |
+| [OpenCode](#opencode) | Included | Short text from the plugin | Skill reference | After skill load | After skill load, in the terminal UI |
 | [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | After skill load | No |
 
 The table describes the integrations in this repository. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) start each agent in the table and check what reaches the model. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
@@ -133,47 +133,21 @@ Select each target agent in the installer. Check its skill list for `cyber-simpl
 
 These steps are for OpenCode 2. The project does not support OpenCode 1.
 
-Install the skill first, because the rules load with the skill. Install Node.js 22.20 or later with `npx`. Run the installer and select OpenCode.
+Install Python 3 for the checks. Run this command in a terminal.
 
 ```
-npx skills add MeatBunny/cyber-simple-english -g
+opencode plugin add github:MeatBunny/cyber-simple-english
 ```
 
-The installer puts the skill in `~/.agents/skills/cyber-simple-english`. OpenCode reads that directory and shows the skill to the agent in each session.
+The command installs this repository as a package and adds it to the `plugins` array of your global `opencode.json`. The plugin includes these components.
 
-Then add this URL to the `instructions` array of `opencode.json`. OpenCode then loads a short text in each session. The text says that the skill is installed. It also says that the agent loads the skill before it writes, rewrites, or checks security text.
-
-```json
-{
-  "instructions": [
-    "https://raw.githubusercontent.com/MeatBunny/cyber-simple-english/main/rules/AGENTS.md"
-  ]
-}
-```
-
-The text holds no rules. Without the skill, the agent gets no rules.
-
-For the optional file check, install Python 3 and clone the repository.
-
-```
-git clone https://github.com/MeatBunny/cyber-simple-english ~/.config/opencode/cyber-simple-english
-```
-
-Then add the absolute path of the `src/opencode` directory in the clone to the `plugins` array of `opencode.json`. Replace `HOME_PATH` with the absolute path of your home directory.
-
-```json
-{
-  "plugins": [
-    "HOME_PATH/.config/opencode/cyber-simple-english/src/opencode"
-  ]
-}
-```
-
-Give the path of the directory. OpenCode skips a plugin path that names a single file. The plugin includes these components.
-
+- The skill
+- A short text in each session. The text says that the skill is installed. It also says that the agent loads the skill before it writes, rewrites, or checks security text.
 - A hook that records the session where the agent loads the skill with the `skill` tool
 - A check of each Markdown file that the agent writes with `write` or edits with `edit`
 - A check of each reply, in the terminal UI
+
+The rules load with the skill. The package stays on the version that you installed. To get a new version, run `opencode plugin update`.
 
 The checks are advisory and block nothing. They are off until the agent loads the skill in a session. The report of the file check goes to the agent, in the result of the tool. The plugin keeps one empty file for each session in `~/.local/state/cyber-simple-english`.
 
@@ -189,6 +163,28 @@ opencode service restart
 The reply check reads `CYBER_SIMPLE_ENGLISH_CHECKS` from the environment of the terminal UI, which is the environment of your shell.
 
 Restart OpenCode. Try the rewrite below. To verify the file check, ask the agent to load the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported.
+
+You can install the skill and the short text without the plugin. That installation has no checks. Install Node.js 22.20 or later with `npx`. Run the installer and select OpenCode.
+
+```
+npx skills add MeatBunny/cyber-simple-english -g
+```
+
+The installer puts the skill in `~/.agents/skills/cyber-simple-english`. OpenCode reads that directory and shows the skill to the agent in each session.
+
+Then add this URL to the `instructions` array of `opencode.json`. OpenCode then loads the short text in each session.
+
+```json
+{
+  "instructions": [
+    "https://raw.githubusercontent.com/MeatBunny/cyber-simple-english/main/rules/AGENTS.md"
+  ]
+}
+```
+
+The text holds no rules. Without the skill, the agent gets no rules. If you add the plugin later, you can keep the two parts. OpenCode lists the skill one time, and the plugin does not add the text a second time.
+
+An older installation has a clone of this repository, and the `plugins` array holds the path of the `src/opencode` directory in the clone. That installation still works. To update it, run `git pull` in the clone. To change to the package, remove the path from the `plugins` array. Then run the `opencode plugin add` command above.
 
 ## Google Antigravity
 

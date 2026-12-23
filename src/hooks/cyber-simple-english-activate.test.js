@@ -446,30 +446,102 @@ test('the Antigravity plugin marks the session after a read of the skill and che
   }
 });
 
-test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {
+test('the OpenCode plugin gives a write and an edit the form of a Claude Code event', async () => {
+  const { fileEvent, skillLoaded } = await import('../opencode/index.js');
+  // The fields of an execute.after event of OpenCode 2.6.7.
+  const done = { sessionID: 'ses_1', agent: 'build', messageID: 'msg_1', id: 'call_1', status: 'completed', result: { output: 'ok', content: [] } };
+  assert.deepEqual(fileEvent({ ...done, tool: 'write', input: { path: 'notes.md', content: 'x' } }, '/work'),
+    { hook_event_name: 'PostToolUse', session_id: 'ses_1', cwd: '/work', tool_input: { file_path: 'notes.md' } });
+  assert.deepEqual(fileEvent({ ...done, tool: 'edit', input: { path: '/work/notes.md', oldString: 'a', newString: 'b', replaceAll: true } }, '/work'),
+    { hook_event_name: 'PostToolUse', session_id: 'ses_1', cwd: '/work', tool_input: { file_path: '/work/notes.md', old_string: 'a', new_string: 'b' } });
+  const none = [
+    { ...done, tool: 'write', status: 'error', input: { path: 'notes.md' } },
+    { ...done, tool: 'write', input: { path: 'notes.txt' } },
+    { ...done, tool: 'read', input: { path: 'notes.md' } },
+    { ...done, tool: 'shell', input: { command: 'cat notes.md' } },
+    { ...done, tool: 'write', input: { path: 7 } },
+    { ...done, tool: 'write' },
+  ];
+  for (const event of none) {
+    assert.equal(fileEvent(event, '/work'), null, JSON.stringify(event));
+  }
+  const skill = (input, extra = {}) => skillLoaded({ ...done, tool: 'skill', input, ...extra });
+  assert.equal(skill({ id: 'cyber-simple-english' }), true);
+  assert.equal(skill({ id: 'team:cyber-simple-english' }), true);
+  assert.equal(skill({ id: 'other-cyber-simple-english' }), false);
+  assert.equal(skill({ id: 'opencode' }), false);
+  assert.equal(skill({ id: 'cyber-simple-english' }, { status: 'error' }), false);
+  assert.equal(skill({ id: 'cyber-simple-english' }, { tool: 'read' }), false);
+  assert.equal(skill(undefined), false);
+});
+
+test('the OpenCode plugin checks a Markdown file only in a session where the skill tool loaded the skill', async () => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);
   assert.equal(plugin.id, 'cyber-simple-english');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-'));
-  fs.writeFileSync(path.join(directory, 'runbook.md'), 'Then remediate the host.\n');
+  const file = path.join(directory, 'runbook.md');
+  fs.writeFileSync(file, 'Then remediate the host.\n');
   const hooks = {};
   await plugin.setup({ location: { directory }, tool: { hook: async (name, callback) => { hooks[name] = callback; } } });
   assert.deepEqual(Object.keys(hooks), ['execute.after']);
-  const run = (tool, input, status = 'completed') => {
-    const event = { tool, input, status, result: { content: [{ type: 'text', text: 'ok' }] } };
-    hooks['execute.after'](event);
+  const saved = { HOME: process.env.HOME, PATH: process.env.PATH };
+  // The plugin keeps the session marks below the home directory.
+  process.env.HOME = home;
+  const run = (sessionID, tool, input, status = 'completed') => {
+    const event = { sessionID, tool, input, status, result: { output: 'ok', content: [{ type: 'text', text: 'ok' }] } };
+    assert.equal(hooks['execute.after'](event), undefined);
     return event.result.content;
   };
-  for (const tool of ['write', 'edit']) {
-    const content = run(tool, { path: 'runbook.md' });
-    assert.deepEqual(content[0], { type: 'text', text: 'ok' });
-    assert.ok(content[1].text.includes('cyber term: remediate'), JSON.stringify(content));
+  const ok = [{ type: 'text', text: 'ok' }];
+  const mark = (sessionID) => path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions', sessionID);
+  try {
+    // No skill load: the check is off.
+    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }), ok);
+    assert.deepEqual(run('ses_a', 'skill', { id: 'opencode' }), ok);
+    assert.equal(fs.existsSync(mark('ses_a')), false);
+    assert.deepEqual(run('ses_a', 'skill', { id: 'cyber-simple-english' }, 'error'), ok);
+    assert.equal(fs.existsSync(mark('ses_a')), false);
+    // The skill load makes the mark, and adds no text to its own result.
+    assert.deepEqual(run('ses_a', 'skill', { id: 'cyber-simple-english' }), ok);
+    assert.equal(fs.readFileSync(mark('ses_a'), 'utf8'), '');
+    const written = run('ses_a', 'write', { path: 'runbook.md' });
+    assert.deepEqual(written[0], ok[0]);
+    assert.match(written[1].text, /^cyber-simple-english: runbook\.md has 0 STE violations and 1 cyber term\(s\) to replace\.\n {2}cyber term: remediate/);
+    assert.ok(written[1].text.endsWith('The agent corrects these findings only in the text that the agent wrote.'), written[1].text);
+    // After an edit, the report covers only the new text, and it names a removed protected item.
+    fs.writeFileSync(file, 'Then remediate the host.\n\nThe check might fail.\n');
+    const edited = run('ses_a', 'edit', { path: file, oldString: 'Read port 443.', newString: 'The check might fail.' });
+    assert.match(edited[1].text, /^cyber-simple-english: the new text in runbook\.md has 1 STE violations and 0 cyber term\(s\) to replace\.\n {2}line 3, banned_modal: might\n/);
+    assert.ok(!edited[1].text.includes('remediate'), edited[1].text);
+    assert.ok(edited[1].text.includes('removed: 443'), edited[1].text);
+    // A tool that failed, another tool, another session and a result with no content list.
+    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }, 'error'), ok);
+    assert.deepEqual(run('ses_a', 'shell', { command: 'ls' }), ok);
+    assert.deepEqual(run('ses_b', 'write', { path: 'runbook.md' }), ok);
+    const text = { sessionID: 'ses_a', tool: 'write', input: { path: 'runbook.md' }, status: 'completed', result: { content: 'ok' } };
+    hooks['execute.after'](text);
+    assert.deepEqual(text.result.content[0], ok[0]);
+    assert.equal(text.result.content.length, 2);
+    // The variable works as in the other agents.
+    process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'off';
+    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }), ok);
+    process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'on';
+    assert.equal(run('ses_b', 'write', { path: 'runbook.md' }).length, 2);
+    delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
+    // The plugin stays quiet: an event with no result, a session ID that is no file name, and a system with no python3.
+    assert.equal(hooks['execute.after']({ sessionID: 'ses_a', tool: 'write', input: { path: 'runbook.md' }, status: 'completed' }), undefined);
+    assert.equal(hooks['execute.after']({ tool: 'skill', input: { id: 'cyber-simple-english' }, status: 'completed' }), undefined);
+    assert.deepEqual(run('../ses_a', 'skill', { id: 'cyber-simple-english' }), ok);
+    assert.deepEqual(fs.readdirSync(path.dirname(mark('x'))), ['ses_a']);
+    assert.deepEqual(run('../ses_a', 'write', { path: 'runbook.md' }), ok);
+    process.env.PATH = path.join(home, 'no-such-directory');
+    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }), ok);
+  } finally {
+    Object.assign(process.env, saved);
+    delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
   }
-  assert.deepEqual(run('bash', { command: 'ls' }), [{ type: 'text', text: 'ok' }]);
-  assert.deepEqual(run('write', { path: 'runbook.md' }, 'error'), [{ type: 'text', text: 'ok' }]);
-  process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'off';
-  assert.deepEqual(run('write', { path: 'runbook.md' }), [{ type: 'text', text: 'ok' }]);
-  delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
 });
 
 test('main() finds the skill under PLUGIN_ROOT (Codex)', () => {

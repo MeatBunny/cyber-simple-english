@@ -11,7 +11,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [Gemini CLI](#gemini-cli) | Included | Short text from a context file | Skill reference | After skill load | After skill load |
 | [GitHub Copilot CLI](#github-copilot-cli) | Included | Short text from a hook | Skill reference | After skill load | No |
 | [Goose](#goose) | Skills CLI | Nothing | Skill reference | No | No |
-| [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | Optional | No |
+| [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | After skill load, with the plugin | No |
 | [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | After skill load | No |
 
 The table describes the integrations in this repository. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) start each agent in the table and check what reaches the model. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
@@ -169,9 +169,21 @@ Then add the absolute path of the `src/opencode` directory in the clone to the `
 }
 ```
 
-Give the path of the directory. OpenCode skips a plugin path that names a single file. After a `write` or an `edit` of a Markdown file, the plugin adds the findings of the file check to the tool result. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) check the plugin in a live OpenCode 2 session.
+Give the path of the directory. OpenCode skips a plugin path that names a single file. The plugin includes these components.
 
-Restart OpenCode. Try the rewrite below. If you enabled the plugin, also run the [file test](troubleshooting.md#no-file-feedback).
+- A hook that records the session where the agent loads the skill with the `skill` tool
+- A check of each Markdown file that the agent writes with `write` or edits with `edit`
+
+The file check is advisory and blocks nothing. It is off until the agent loads the skill in a session. The report of the file check goes to the agent, in the result of the tool. The plugin keeps one empty file for each session in `~/.local/state/cyber-simple-english`. The plugin has no reply check.
+
+The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The plugin runs in the OpenCode server and reads them from the environment of the server. The background service of OpenCode does not get the environment of your shell. To set a variable for the service, run these commands.
+
+```
+opencode service set env CYBER_SIMPLE_ENGLISH_CHECKS on
+opencode service restart
+```
+
+Restart OpenCode. Try the rewrite below. To verify the file check, ask the agent to load the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported.
 
 ## Google Antigravity
 

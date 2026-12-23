@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advisory writing checks for Claude Code, Codex, Gemini CLI, Copilot CLI and Antigravity hooks. Never blocks.
+"""Advisory writing checks for Claude Code, Codex, Gemini CLI, Copilot CLI and Antigravity hooks, and for the OpenCode plugin. Never blocks.
 
 Both checks are off until the cyber-simple-english skill loads in the session. The
 activation script then makes an empty file with the name of the session id in
@@ -57,6 +57,11 @@ it, and exit status 0. Antigravity runs the hook after a tool that failed too, a
 then prints nothing. The plugin data directory comes as PLUGIN_DATA, and the hook commands
 pass it on as CLAUDE_PLUGIN_DATA. Antigravity has no reply check: its Stop hook gets no reply
 text, and its only answer keeps the agent running.
+
+execute.after in OpenCode (write, edit): the plugin in src/opencode runs in the OpenCode server and
+has no hook command. It sends this script a PostToolUse event of Claude Code, with the input of
+write as a Write and the input of edit as an Edit, and it appends the report to the result of the
+tool. It sets CLAUDE_PLUGIN_DATA to the same directory as the Gemini CLI extension.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or

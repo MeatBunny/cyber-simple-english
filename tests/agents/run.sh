@@ -135,6 +135,24 @@ copilot_mark() {
 # Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
 patched() { local log=$results/patch/requests.jsonl; "$@"; }
 
+# The mark of the session whose JSON output OpenCode wrote to the file. Each record holds the session ID.
+opencode_mark() {
+  echo "$home/.local/state/cyber-simple-english/sessions/$(head -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionID"])')"
+}
+# True when one tool result of a request carries the first text and not the second.
+tool_result_without() {
+  python3 - "$log" "$@" <<'EOF'
+import json, sys
+log, text, other = sys.argv[1:]
+for line in open(log, encoding="utf-8"):
+    body = json.loads(line)["body"]
+    for m in body.get("messages") or [] if isinstance(body, dict) else []:
+        if m.get("role") == "tool" and text in json.dumps(m) and other not in json.dumps(m):
+            sys.exit(0)
+sys.exit(1)
+EOF
+}
+
 # The mark of the session whose JSON output Antigravity wrote to the file.
 agy_mark() {
   echo "$home/.gemini/antigravity-cli/plugin_data/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["conversation_id"])' "$1")"
@@ -376,11 +394,18 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the Stop hook message is in the output" has "cyber-simple-english reply check" "$results/output.jsonl"
     ;;
   opencode)
-    check "the lint finding reaches the model with or after the write's tool result" after_tool_result "cyber-simple-english: out.md has"
     check "the text of rules/AGENTS.md reached the system prompt" in_request system "$note"
     check "no request carries the rule block" not in_request any "$rule_block"
     # OpenCode lists a skill by its ID, its name and its description.
     check "the skill is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
+    # The fake model loads the skill with the skill tool before the write. The file check runs only after that.
+    check "the skill call left a mark for the session" test -f "$(opencode_mark "$results/output.jsonl")"
+    # The plugin appends the report to the result of the tool.
+    check "the lint finding reaches the model in the tool result of the write call" \
+      in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
+    # The fake model then adds one line with the edit tool. The other line of the file has the word "leverage".
+    check "after the edit, the finding covers only the new text" \
+      tool_result_without "cyber-simple-english: the new text in out.md has 1 STE violations" "leverage"
     ;;
   codex)
     # The fake model reads SKILL.md before the patch. The file check and the Stop check run only after that.

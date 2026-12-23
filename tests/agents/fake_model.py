@@ -22,7 +22,9 @@ offers the skill tool: the first answer loads the skill with it. Copilot CLI giv
 a model of the Codex family apply_patch as a custom tool in place of its create
 tool, and the write is then a call of that tool. Antigravity has no skill tool: when
 its skill listing gives the path of SKILL.md, the first answer reads that file with
-read_file.
+read_file. OpenCode offers a skill tool that takes an "id": the first answer loads
+the skill with it. After the write, one more answer edits out.md with the edit tool
+of OpenCode and adds one line that the linter flags.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -44,6 +46,9 @@ import urllib.request
 
 MODEL = "fake-model"
 NOTE = "# Note\n\nYou should simply leverage the robust tool, making it seamless.\n"
+# The edit of OpenCode: it keeps the heading and adds one line below it.
+EDIT_OLD = "# Note"
+EDIT_NEW = "# Note\n\nThe check might fail."
 FINAL = "Great question! I wrote out.md. I hope this helps!"
 SHORT = "Fake title"
 SKILL = "cyber-simple-english:cyber-simple-english"
@@ -102,11 +107,14 @@ def decide(body, workdir):
     specs = list(tool_specs(body.get("tools")))
     skill = any(name == "Skill" and "skill" in props for name, kind, props in specs)
     activate = any(name == "activate_skill" and "name" in props for name, kind, props in specs)
-    # Copilot CLI names its tool "skill". The tool of OpenCode has the same name and an "id" argument.
+    # Copilot CLI and OpenCode name their tool "skill". Copilot CLI takes a "skill" argument, and OpenCode an "id".
     copilot = any(name == "skill" and "skill" in props for name, kind, props in specs)
+    opencode = any(name == "skill" and "id" in props for name, kind, props in specs)
     name = SKILL.split(":")[0]
     steps = ([("tool", "Skill", {"skill": SKILL})] * skill + [("tool", "activate_skill", {"name": name})] * activate
-             + [("tool", "skill", {"skill": name})] * copilot + [write])
+             + [("tool", "skill", {"skill": name})] * copilot + [("tool", "skill", {"id": name})] * opencode + [write])
+    if opencode and any(name == "edit" and "oldString" in props for name, kind, props in specs):
+        steps.append(("tool", "edit", {"path": str(pathlib.Path(workdir, "out.md")), "oldString": EDIT_OLD, "newString": EDIT_NEW}))
     # The session text of the Codex hook names the skill directory.
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
     if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
@@ -348,10 +356,19 @@ def self_test():
         assert calls[0]["tool_calls"] == [{"id": "call_fake_1", "type": "function", "function": {"name": "skill", "arguments": json.dumps({"skill": "cyber-simple-english"})}}], calls[0]
         assert calls[1]["tool_calls"] == [{"id": "call_fake_1", "type": "custom", "custom": {"name": "apply_patch", "input": PATCH}}], calls[1]
         assert calls[2]["content"] == FINAL, calls[2]
-        # The skill tool of OpenCode takes an "id". It gets no skill call.
-        oc_tools = [{"type": "function", "function": {"name": "skill", "parameters": {"properties": {"id": {}}}}}, oc_write]
-        text = call("/v1/chat/completions", {"model": MODEL, "tools": oc_tools, "messages": [user]})[2]
-        assert json.loads(text)["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "write", text
+        # The skill tool of OpenCode takes an "id". The edit follows the write.
+        oc_edit = {"type": "function", "function": {"name": "edit", "parameters": {"properties": {"path": {}, "oldString": {}, "newString": {}}}}}
+        oc_tools = [{"type": "function", "function": {"name": "skill", "parameters": {"properties": {"id": {}}}}}, oc_edit, oc_write]
+        calls = []
+        for results in range(4):
+            text = call("/v1/chat/completions", {"model": MODEL, "tools": oc_tools, "messages": [user] + [tool] * results})[2]
+            calls.append(json.loads(text)["choices"][0]["message"])
+        fns = [(c["tool_calls"][0]["function"]["name"], json.loads(c["tool_calls"][0]["function"]["arguments"])) for c in calls[:3]]
+        assert fns[0] == ("skill", {"id": "cyber-simple-english"}), fns[0]
+        assert fns[1] == ("write", {"path": "/work/out.md", "content": NOTE}), fns[1]
+        assert fns[2] == ("edit", {"path": "/work/out.md", "oldString": EDIT_OLD, "newString": EDIT_NEW}), fns[2]
+        assert calls[3]["content"] == FINAL, calls[3]
+        assert ste_lint.lint(EDIT_NEW, "descriptive")["violations_total"] > 0 and NOTE.count(EDIT_OLD) == 1, "the linter must flag the edit"
         assert json.loads(call("/v1/models", method="GET")[2])["data"][0]["id"] == MODEL
 
         fn_write = {"type": "function", "name": "create", "parameters": {"properties": {"path": {}, "file_text": {}}}}
@@ -424,7 +441,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 38, len(lines)
+        assert len(lines) == 41, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

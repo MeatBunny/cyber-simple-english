@@ -27,11 +27,11 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, or OpenCode 2 with its file plugin. In Claude Code, Codex, Gemini CLI, Copilot CLI, and Antigravity, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, or OpenCode 2 with its file plugin. In each of them, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 
-Inspect the write result for three findings. In Codex, Gemini CLI, Copilot CLI, and Antigravity, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. The Gemini CLI check, the Copilot CLI check, and the Antigravity check need Node.js and Python 3. If one is missing, the check stays quiet. The Antigravity check also needs Antigravity CLI 1.5.22 or later. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
+Inspect the write result for three findings. In Codex, Gemini CLI, Copilot CLI, Antigravity, and OpenCode, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. The Gemini CLI check, the Copilot CLI check, and the Antigravity check need Node.js and Python 3. If one is missing, the check stays quiet. The Antigravity check also needs Antigravity CLI 1.5.22 or later. The OpenCode check needs Python 3. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -40,7 +40,7 @@ Inspect the write result for three findings. In Codex, Gemini CLI, Copilot CLI, 
 | `CYBER_SIMPLE_ENGLISH_STRICT` | Off | Set to `1` to check perfect tenses and changes among verification verbs. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude` directory. |
 
-The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the reply check.
+The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. The OpenCode plugin reads the variables in the OpenCode server. For the background service of OpenCode, run `opencode service set env NAME VALUE` and then `opencode service restart`. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the reply check.
 
 ## Unexpected results
 

@@ -12,7 +12,8 @@ const path = require('node:path');
 // The Copilot CLI plugin gets its session text with "--copilot", and its
 // postToolUse hook marks the session with "--copilot-skill".
 // The PostToolUse hook of the Antigravity plugin marks the session with
-// "--antigravity-skill".
+// "--antigravity-skill". The OpenCode plugin (src/opencode) runs in the OpenCode
+// server. It imports this file and calls recordSession() when the skill loads.
 //
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
@@ -171,7 +172,8 @@ function antigravitySkill(input) {
 // home directory of the user. Copilot CLI gives the data directory of the plugin
 // under the same name. Antigravity gives the data directory of the plugin as
 // PLUGIN_DATA, and the hook commands of the plugin pass it on under the name
-// above. A mark that no skill load renewed for SESSION_DAYS
+// above. The OpenCode plugin gets no data directory, and it uses the directory of
+// the Gemini CLI extension. A mark that no skill load renewed for SESSION_DAYS
 // goes, so the directory stays small. On an error there is no mark, and the
 // checks stay off.
 const SESSION_DAYS = 30;

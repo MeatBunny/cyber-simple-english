@@ -37,17 +37,18 @@ No installation loads the rule block on its own. The rule block is in [the stand
 
 ## When the checks run
 
-In Claude Code, Codex, Gemini CLI, Copilot CLI, and Antigravity, the checks are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+In Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, and OpenCode, the checks are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
 
 - In Claude Code, the first `--cyber` command of the Node script makes the file.
 - Codex has no Skill tool. The agent reads `SKILL.md` with a shell command, and that read loads the skill. After each shell command, a `PostToolUse` hook runs the Node script with `--skill-read`. If the command names `SKILL.md` of this skill, the script makes the file. Codex gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
 - Gemini CLI loads the skill with the `activate_skill` tool. After that tool, an `AfterTool` hook runs the Node script with `--skill-activated`. If the tool loaded this skill, the script makes the file. Gemini CLI gives no data directory to an extension. Thus the hook commands of the extension set `CLAUDE_PLUGIN_DATA` to `~/.local/state/cyber-simple-english`.
 - Copilot CLI loads the skill with the `skill` tool. After that tool, a `postToolUse` hook runs the Node script with `--copilot-skill`. If the tool loaded this skill, the script makes the file. Copilot CLI gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
 - Antigravity has no skill tool. The agent reads `SKILL.md` with `read_file`, and that read loads the skill. After each `read_file` call, a `PostToolUse` hook in [`hooks.json`](../hooks.json) runs the Node script with `--antigravity-skill`. If the tool read `SKILL.md` of this skill, the script makes the file. Its name is the ID of the top-level conversation, so the checks also run for the subagents of that conversation. Antigravity gives the data directory of the plugin to the hooks as `PLUGIN_DATA`. The hook commands pass it on as `CLAUDE_PLUGIN_DATA`. Without `PLUGIN_DATA`, they use `~/.local/state/cyber-simple-english`.
+- OpenCode loads the skill with the `skill` tool. The OpenCode plugin runs in the OpenCode server and has no hook command. After that tool, its `execute.after` hook calls the function of the Node script that makes the file. OpenCode gives no data directory to a plugin. Thus the plugin uses `~/.local/state/cyber-simple-english`, and it gives that directory to the Python hook as `CLAUDE_PLUGIN_DATA`.
 - If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
 - At each skill load, the script removes the files that are older than 30 days.
 - `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
-- The OpenCode plugin gets no session ID from OpenCode. It runs the file check in every session, unless you set the variable.
+- The OpenCode plugin reads the variable from the environment of the OpenCode server. The background service of OpenCode does not get the environment of the shell. `opencode service set env` sets a variable for the service.
 
 ## Trace an edit
 
@@ -94,7 +95,12 @@ Antigravity writes a file with `write_file` and edits a file with `edit_file`. T
 - Antigravity reads the hooks of a plugin from `hooks.json` in the root of the plugin. The other integrations declare their hooks in other files.
 - A shell command that writes a file starts no file check.
 
-OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison and no new text. Thus the report covers the whole file after an `edit` too.
+OpenCode writes a file with `write` and edits a file with `edit`. The OpenCode plugin gives the input of each tool the keys of a Claude Code `Write` or `Edit`. It sends that event to the Python hook. Thus, in a session where the checks run, the report is the same as in Claude Code, with the same exclusions, limits, and last line.
+
+- The plugin appends the report to the content of the tool result. The model sees both in the result of the tool.
+- The `execute.after` hook also gets a tool that failed. That tool wrote no text, so the plugin adds nothing.
+- If `python3` is missing, the plugin adds nothing.
+- A shell command that writes a file starts no file check.
 
 ## Trace a reply
 

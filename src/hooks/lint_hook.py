@@ -24,7 +24,8 @@ text, so it gets no comparison. Exit 2 on PostToolUse is advisory: the tool alre
 Markdown, such as memory files under the Claude configuration directory, is
 skipped. The writing rules do not govern it, and a summary of its
 violations only spends tokens. Each path with a `.claude` directory component is
-also skipped. Set CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE to skip more paths: glob
+also skipped. So is each path with a `.gemini` or `.copilot` component, where Gemini
+CLI, Antigravity and Copilot CLI keep their plans and memory. Set CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE to skip more paths: glob
 patterns for absolute paths, separated by os.pathsep. `*` also matches `/`, a
 leading `~` is expanded, and the value `*` stops the file check. Set
 CYBER_SIMPLE_ENGLISH_STRICT=1 to enable the Strict STE checks: synonym rotation
@@ -94,6 +95,8 @@ CLOSING = ("The listed text does not follow the Cyber Simple English rules."
            " The agent corrects these findings only in the text that the agent wrote.")
 STOP = "The report stops here, because it is too long for one hook message."
 CLAUDE_DIR = ".claude"
+# Each agent keeps its own Markdown, such as plans and memory, below one of these directories.
+AGENT_DIRS = {CLAUDE_DIR, ".gemini", ".copilot"}
 ON = ("1", "true", "yes", "on")
 OFF = ("0", "false", "no", "off")
 OPENERS = re.compile(r"^\s*(certainly|great question|you're absolutely right|sure[,!]|absolutely[,!])", re.I)
@@ -139,7 +142,7 @@ def excluded(target):
     raw = os.environ.get("CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE", "").split(os.pathsep)
     patterns = [os.path.expanduser(p) for p in raw if p]
     for form in variants(target):
-        if CLAUDE_DIR in form.parts or any(form.is_relative_to(d) for d in config_dirs):
+        if AGENT_DIRS.intersection(form.parts) or any(form.is_relative_to(d) for d in config_dirs):
             return True
         if any(fnmatch.fnmatch(str(form), p) for p in patterns):
             return True

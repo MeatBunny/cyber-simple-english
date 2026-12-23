@@ -38,7 +38,7 @@ Inspect the write result for three findings. In Codex, Gemini CLI, Copilot CLI, 
 | `CYBER_SIMPLE_ENGLISH_CHECKS` | The checks are off until the skill loads in the session | Set to `on` to run the file check and the reply check in every session. Set to `off` to stop both checks. |
 | `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE` | No extra exclusions | Absolute path patterns separated by `:` on Unix or `;` on Windows. The value `*` disables file checks. |
 | `CYBER_SIMPLE_ENGLISH_STRICT` | Off | Set to `1` to check perfect tenses and changes among verification verbs. |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude` directory. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | The hook skips this directory and any path that contains a `.claude`, `.gemini`, or `.copilot` directory. The agents keep their own Markdown there, such as plans and memory files. |
 
 The file hook checks both the original and resolved paths. If a pattern matches your sample, move the sample outside the excluded path and repeat the write. Restart the agent after changes to its environment. The file check of OpenCode reads the variables in the OpenCode server. For the background service of OpenCode, run `opencode service set env NAME VALUE` and then `opencode service restart`. The reply check of OpenCode reads `CYBER_SIMPLE_ENGLISH_CHECKS` in the terminal UI, from the environment of your shell. Of these variables, only `CYBER_SIMPLE_ENGLISH_CHECKS` affects the reply check.
 

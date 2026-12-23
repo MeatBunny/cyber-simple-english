@@ -66,6 +66,16 @@ def test_post_tool_use_skips_a_dot_claude_directory():
     with tempfile.TemporaryDirectory() as d:
         assert run(post(write_slop(pathlib.Path(d, ".claude", "agent-memory", "reviewer"), "MEMORY.md")))[0] == 0
 
+def test_post_tool_use_skips_the_directories_where_the_other_agents_keep_their_own_markdown():
+    """Gemini CLI and Antigravity keep plans and memory below ~/.gemini, and Copilot CLI keeps plans below ~/.copilot."""
+    with tempfile.TemporaryDirectory() as d:
+        assert run(post(write_slop(pathlib.Path(d, ".gemini", "tmp", "work", "memory"), "MEMORY.md"))) == (0, "", "")
+        assert run(post(write_slop(pathlib.Path(d, ".gemini", "antigravity-cli", "brain", "c1"), "walkthrough.md"))) == (0, "", "")
+        assert run(post(write_slop(pathlib.Path(d, ".copilot", "session-state", "s1"), "plan.md"))) == (0, "", "")
+        # No source shows that an agent writes its own Markdown in these directories.
+        for directory in (".codex", ".agents", ".config/opencode", "gemini", "copilot"):
+            assert run(post(write_slop(pathlib.Path(d, directory), "notes.md")))[0] == 2, directory
+
 def test_post_tool_use_honours_the_exclude_globs():
     with tempfile.TemporaryDirectory() as d:
         path = write_slop(d)
@@ -562,6 +572,7 @@ def test_a_gemini_event_gets_no_report_for_other_files_and_excluded_paths():
         write = lambda path: gemini("write_file", {"file_path": path, "content": SLOP}, cwd=d)
         assert run(write(write_slop(d, "tool.py"))) == (0, "", "")
         assert run(write(write_slop(pathlib.Path(d, ".claude"), "MEMORY.md"))) == (0, "", "")
+        assert run(write(write_slop(pathlib.Path(d, ".gemini", "tmp", "work", "s1", "plans"), "plan.md"))) == (0, "", "")
         assert run(write(write_slop(d)), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
         assert run(write("missing.md")) == (0, "", "")
         for tool_input in (None, "text", 7, [], {}, {"content": SLOP}, {"file_path": None}, {"file_path": 7},
@@ -695,6 +706,7 @@ def test_a_copilot_event_gets_no_report_for_other_files_and_excluded_paths():
         create = lambda path: copilot("create", {"path": path, "file_text": SLOP}, cwd=d)
         assert run(create(write_slop(d, "tool.py"))) == (0, "", "")
         assert run(create(write_slop(pathlib.Path(d, ".claude"), "MEMORY.md"))) == (0, "", "")
+        assert run(create(write_slop(pathlib.Path(d, ".copilot", "session-state", "s1"), "plan.md"))) == (0, "", "")
         assert run(create(write_slop(d)), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
         assert run(create("missing.md")) == (0, "", "")
         assert run(copilot("view", {"path": write_slop(d)})) == (0, "", "")
@@ -799,6 +811,7 @@ def test_an_antigravity_event_gets_no_report_for_other_files_and_excluded_paths(
         write = lambda path: agy("write_file", {"Path": path, "Content": SLOP}, cwd=d)
         assert run(write(write_slop(d, "tool.py"))) == (0, "", "")
         assert run(write(write_slop(pathlib.Path(d, ".claude"), "MEMORY.md"))) == (0, "", "")
+        assert run(write(write_slop(pathlib.Path(d, ".gemini", "antigravity-cli", "brain", "c1"), "implementation_plan.md"))) == (0, "", "")
         assert run(write(write_slop(d)), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
         assert run(write("missing.md")) == (0, "", "")
         assert run(agy("read_file", {"Path": write_slop(d)})) == (0, "", "")

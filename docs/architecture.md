@@ -114,6 +114,6 @@ Copilot CLI has no reply check. Its `agentStop` hook gets the path of a session 
 
 Antigravity has no reply check. Its `Stop` hook gets no reply text. The only answer that Antigravity reads from that hook, `continue`, keeps the agent running.
 
-OpenCode has no `Stop` hook. The OpenCode plugin has [a part](../src/opencode/tui.js) that runs in the terminal UI. At the event `session.execution.succeeded`, that part reads the last assistant message of the session. It sends the text to the Python hook as a `Stop` event and shows the `systemMessage` as a toast. A toast adds no message and no turn to the session. The final message of a subagent gets no toast. `opencode run` has no terminal UI, so it shows no message.
+OpenCode has no `Stop` hook. The OpenCode plugin has [a part](../src/opencode/tui.js) that runs in the terminal UI. At the event `session.execution.succeeded`, that part reads the last assistant message after the last user message of the session. It sends the text to the Python hook as a `Stop` event and shows the `systemMessage` as a toast. A toast adds no message and no turn to the session. The final message of a subagent gets no toast. `opencode run` has no terminal UI, so it shows no message.
 
 The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.

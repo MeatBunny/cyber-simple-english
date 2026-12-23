@@ -8,9 +8,10 @@
 
 import { replyCheck } from './index.js';
 
-// The text of the last assistant message of a session.
+// The text of the last assistant message of the last turn. A turn starts with a user message.
 export function finalReply(messages) {
-  const last = (messages || []).findLast((message) => message.type === 'assistant');
+  const list = messages || [];
+  const last = list.slice(list.findLastIndex((message) => message.type === 'user') + 1).findLast((message) => message.type === 'assistant');
   return last ? (last.content || []).filter((part) => part.type === 'text').map((part) => part.text).join('\n') : '';
 }
 

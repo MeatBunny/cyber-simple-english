@@ -754,6 +754,11 @@ test('the OpenCode plugin shows the message of the reply check in the terminal U
   assert.equal(finalReply([{ type: 'user', text: 'x' }]), '');
   assert.equal(finalReply([{ type: 'assistant', content: [{ type: 'tool', name: 'write' }] }]), '');
   assert.equal(finalReply(undefined), '');
+  // Only the messages after the last user message count. A turn with no reply gets no text of an earlier turn.
+  const next = { type: 'user', text: 'Stop.' };
+  assert.equal(finalReply([...messages('Great question!'), next, { type: 'idle', outcome: 'succeeded' }]), '');
+  assert.equal(finalReply([...messages('Great question!'), next, { type: 'assistant', content: [{ type: 'tool', name: 'read' }] }]), '');
+  assert.equal(finalReply([...messages('Great question!'), next, { type: 'assistant', content: [{ type: 'text', text: 'I stopped.' }] }]), 'I stopped.');
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
   const saved = { HOME: process.env.HOME, PATH: process.env.PATH };

@@ -145,7 +145,7 @@ The command installs this repository as a package and adds it to the `plugins` a
 - The skill
 - A short text in each session. The text says that the skill is installed. It also says that the agent loads the skill before it writes, rewrites, or checks security text.
 - A hook that records the session where the agent loads the skill with the `skill` tool
-- A check of each Markdown file that the agent writes with `write` or edits with `edit`
+- A check of each Markdown file that the agent writes with `write`, edits with `edit`, or changes with `patch`
 - A check of each reply, in the terminal UI
 
 The rules load with the skill. The package stays on the version that you installed. To get a new version, run `opencode plugin update`.

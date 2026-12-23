@@ -515,7 +515,7 @@ test('the Antigravity plugin marks the session after a read of the skill and che
   }
 });
 
-test('the OpenCode plugin gives a write and an edit the form of a Claude Code event', async () => {
+test('the OpenCode plugin gives a write, an edit and a patch the form of a Claude Code event', async () => {
   const { fileEvent, skillLoaded } = await import('../opencode/index.js');
   // The fields of an execute.after event of OpenCode 2.6.7.
   const done = { sessionID: 'ses_1', agent: 'build', messageID: 'msg_1', id: 'call_1', status: 'completed', result: { output: 'ok', content: [] } };
@@ -523,7 +523,13 @@ test('the OpenCode plugin gives a write and an edit the form of a Claude Code ev
     { hook_event_name: 'PostToolUse', session_id: 'ses_1', cwd: '/work', tool_input: { file_path: 'notes.md' } });
   assert.deepEqual(fileEvent({ ...done, tool: 'edit', input: { path: '/work/notes.md', oldString: 'a', newString: 'b', replaceAll: true } }, '/work'),
     { hook_event_name: 'PostToolUse', session_id: 'ses_1', cwd: '/work', tool_input: { file_path: '/work/notes.md', old_string: 'a', new_string: 'b' } });
+  // A model of the GPT family gets the patch tool in place of write and edit. The patch names the files.
+  assert.deepEqual(fileEvent({ ...done, tool: 'patch', input: { patchText: '*** Begin Patch\n*** End Patch\n' } }, '/work'),
+    { hook_event_name: 'PostToolUse', session_id: 'ses_1', cwd: '/work', tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** End Patch\n' } });
   const none = [
+    { ...done, tool: 'patch', status: 'error', input: { patchText: 'x' } },
+    { ...done, tool: 'patch', input: { patchText: 7 } },
+    { ...done, tool: 'patch', input: { path: 'notes.md' } },
     { ...done, tool: 'write', status: 'error', input: { path: 'notes.md' } },
     { ...done, tool: 'write', input: { path: 'notes.txt' } },
     { ...done, tool: 'read', input: { path: 'notes.md' } },
@@ -586,6 +592,20 @@ test('the OpenCode plugin checks a Markdown file only in a session where the ski
     assert.match(edited[1].text, /^cyber-simple-english: the new text in runbook\.md has 1 STE violations and 0 cyber term\(s\) to replace\.\n {2}line 3, banned_modal: might\n/);
     assert.ok(!edited[1].text.includes('remediate'), edited[1].text);
     assert.ok(edited[1].text.includes('removed: 443'), edited[1].text);
+    // After a patch, the report covers each Markdown file of the patch, and only the text that the patch adds.
+    fs.writeFileSync(path.join(directory, 'new.md'), 'Then remediate the host.\n');
+    fs.writeFileSync(path.join(directory, 'tool.py'), 'Then remediate the host.\n');
+    const patchText = ['*** Begin Patch', '*** Add File: new.md', '+Then remediate the host.', '*** Add File: tool.py', '+Then remediate the host.',
+      '*** Update File: runbook.md', '@@', '-Read port 443.', '+The check might fail.', '*** End Patch', ''].join('\n');
+    const patched = await run('ses_a', 'patch', { patchText });
+    assert.deepEqual(patched[0], ok[0]);
+    assert.match(patched[1].text, /^cyber-simple-english: new\.md has 0 STE violations and 1 cyber term\(s\) to replace\.\n {2}cyber term: remediate/);
+    assert.match(patched[1].text, /\ncyber-simple-english: the new text in runbook\.md has 1 STE violations and 0 cyber term\(s\) to replace\.\n {2}line 3, banned_modal: might\n/);
+    assert.ok(!patched[1].text.includes('tool.py') && patched[1].text.includes('removed: 443'), patched[1].text);
+    assert.ok(patched[1].text.endsWith('If the edit was not meant to remove these items, restore them.'), patched[1].text);
+    assert.deepEqual(await run('ses_a', 'patch', { patchText }, 'error'), ok);
+    assert.deepEqual(await run('ses_b', 'patch', { patchText }), ok);
+    assert.deepEqual(await run('ses_a', 'patch', { patchText: 'no patch' }), ok);
     // A tool that failed, another tool, another session and a result with no content list.
     assert.deepEqual(await run('ses_a', 'write', { path: 'runbook.md' }, 'error'), ok);
     assert.deepEqual(await run('ses_a', 'shell', { command: 'ls' }), ok);

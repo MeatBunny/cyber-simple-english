@@ -26,9 +26,10 @@ tool, and the write is then a call of that tool. Antigravity has no skill tool: 
 its skill listing gives the path of SKILL.md, the first answer reads that file with
 read_file. OpenCode offers a skill tool that takes an "id": the first answer loads
 the skill with it. After the write, one more answer edits out.md with the edit tool
-of OpenCode and adds one line that the linter flags. The last tool call in OpenCode
-starts a subagent. The subagent runs in a child session, loads no skill, and writes
-sub.md with the same text.
+of OpenCode and adds one line that the linter flags. OpenCode gives a model of the GPT
+family the patch tool in place of write and edit, and the write is then a call of that
+tool. The last tool call in OpenCode starts a subagent. The subagent runs in a child
+session, loads no skill, and writes sub.md with the same text.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -86,6 +87,9 @@ def tool_call(tools, workdir, file="out.md"):
     for name, kind, props in tool_specs(tools):
         if name == "apply_patch":
             return ("custom", name, PATCH) if kind == "custom" else ("tool", name, {next(iter(props), "input"): PATCH})
+        # The patch tool of OpenCode takes the patch format of Codex in "patchText".
+        if name == "patch" and "patchText" in props:
+            return ("tool", name, {"patchText": PATCH.replace("out.md", file)})
     # Codex offers neither for a model it does not know, only a shell command tool. Its instructions tell
     # that model to edit files with apply_patch, and Codex runs the patch of such a command as an apply_patch call.
     for name, kind, props in tool_specs(tools):
@@ -403,6 +407,15 @@ def self_test():
         fn = calls[0]["tool_calls"][0]["function"]
         assert (fn["name"], json.loads(fn["arguments"])) == ("write", {"path": "/work/sub.md", "content": NOTE}), fn
         assert calls[1]["content"] == SUB_FINAL, calls[1]
+        # OpenCode gives a model of the GPT family the patch tool in place of write and edit.
+        oc_patch = {"type": "function", "function": {"name": "patch", "parameters": {"properties": {"patchText": {}}}}}
+        patches = []
+        for messages in ([user, tool], [task]):
+            text = call("/v1/chat/completions", {"model": MODEL, "tools": [oc_tools[0], oc_patch, oc_sub], "messages": messages})[2]
+            fn = json.loads(text)["choices"][0]["message"]["tool_calls"][0]["function"]
+            patches.append((fn["name"], json.loads(fn["arguments"])))
+        assert patches[0] == ("patch", {"patchText": PATCH}), patches[0]
+        assert patches[1][0] == "patch" and "*** Add File: sub.md\n" in patches[1][1]["patchText"], patches[1]
         assert json.loads(call("/v1/models", method="GET")[2])["data"][0]["id"] == MODEL
 
         fn_write = {"type": "function", "name": "create", "parameters": {"properties": {"path": {}, "file_text": {}}}}
@@ -479,7 +492,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 46, len(lines)
+        assert len(lines) == 48, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

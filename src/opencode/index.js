@@ -8,8 +8,8 @@
 // - It registers the skill of this repository.
 // - It adds the session text (rules/AGENTS.md) to the system instructions of each request.
 // - It marks the session where the skill tool loads the skill.
-// - After a write or an edit of a Markdown file in such a session, it runs the file
-//   check (lint_hook.py) and adds the report to the tool result. The check is advisory.
+// - After a write, an edit or a patch of a Markdown file in such a session, it runs the
+//   file check (lint_hook.py) and adds the report to the tool result. The check is advisory.
 // - A subagent runs in a child session. It gets the mark and the check of the session
 //   that the user started.
 // tui.js runs the reply check.
@@ -45,9 +45,14 @@ function hook(event) {
 }
 
 // The PostToolUse event of Claude Code for an execute.after event: write is a Write, and edit is an Edit.
+// A model of the GPT family gets the patch tool in place of the two. Its patch has the format of Codex and
+// names the files, so patch is an apply_patch of Codex.
 // null for another tool, for a tool that failed, and for a file that is not Markdown.
 export function fileEvent(event, cwd) {
   const input = event.input || {};
+  if (event.status === 'completed' && event.tool === 'patch' && typeof input.patchText === 'string') {
+    return { hook_event_name: 'PostToolUse', session_id: event.sessionID, cwd, tool_name: 'apply_patch', tool_input: { command: input.patchText } };
+  }
   if (event.status !== 'completed' || typeof input.path !== 'string' || !input.path.endsWith('.md')) {
     return null;
   }
@@ -67,6 +72,15 @@ export function fileCheck(event, cwd) {
     return '';
   }
   const run = hook(input);
+  if (input.tool_name === 'apply_patch') {
+    // For a patch, the hook prints the report as JSON, in the form that Codex reads.
+    try {
+      return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
+    } catch (error) {
+      // No report.
+      return '';
+    }
+  }
   return run.status === 2 ? run.stderr.trim() : '';
 }
 

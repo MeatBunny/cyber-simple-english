@@ -139,7 +139,7 @@ copilot_run() {
 copilot_mark() {
   echo "$results/plugin-data/cyber-simple-english/cyber-simple-english/sessions/$(tail -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionId"])')"
 }
-# Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
+# Runs a check on the requests of the Copilot CLI or OpenCode session that wrote the file with a patch.
 patched() { local log=$results/patch/requests.jsonl; "$@"; }
 # result_of TOOL TEXT...: true when one request holds a call of the tool, and the result of that call carries every text.
 result_of() {
@@ -171,7 +171,7 @@ opencode_config() {
       "env": ["FAKE_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {"baseURL": "$url/v1"},
-      "models": {"fake-model": {"name": "Fake model"}}
+      "models": {"fake-model": {"name": "Fake model"}, "gpt-5-codex": {"name": "Fake model of the GPT family"}}
     }
   },
   "model": "fake/fake-model",
@@ -181,10 +181,10 @@ opencode_config() {
 }
 EOF
 }
-# One headless OpenCode session.
+# One headless OpenCode session with the given model. OpenCode picks the tools by the ID of the model.
 opencode_run() {
   as_user FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 \
-    timeout 300 env -C "$work" opencode run --auto --format json -m fake/fake-model "$prompt"
+    timeout 300 env -C "$work" opencode run --auto --format json -m "fake/$1" "$prompt"
 }
 # Runs a check on the requests of the OpenCode session that had the installation from a clone.
 clone() { local log=$results/clone/requests.jsonl; "$@"; }
@@ -414,7 +414,7 @@ EOF
   # the model gets each of them one time. After it, only the package stays installed.
   if [ "$agent" = opencode ]; then
     mkdir "$results/clone"
-    opencode_run </dev/null >"$results/clone/output.jsonl" 2>"$results/clone/stderr.txt" || echo "exit status $?" >>"$results/clone/stderr.txt"
+    opencode_run fake-model </dev/null >"$results/clone/output.jsonl" 2>"$results/clone/stderr.txt" || echo "exit status $?" >>"$results/clone/stderr.txt"
     mv "$log" "$results/clone/requests.jsonl"
     [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/clone/out.md"
     [ ! -e "$work/sub.md" ] || mv "$work/sub.md" "$results/clone/sub.md"
@@ -422,6 +422,13 @@ EOF
     rm -r "$home/.agents/skills/cyber-simple-english"
     opencode_config "\"plugins\": [\"$package\"]"
     as_user timeout 60 opencode service restart >"$results/restart.txt" 2>&1
+    # A session with a model of the GPT family. OpenCode gives that model the patch tool in place of write and edit.
+    mkdir "$results/patch"
+    opencode_run gpt-5-codex </dev/null >"$results/patch/output.jsonl" 2>"$results/patch/stderr.txt" || echo "exit status $?" >>"$results/patch/stderr.txt"
+    mv "$log" "$results/patch/requests.jsonl"
+    [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/patch/out.md"
+    [ ! -e "$work/sub.md" ] || mv "$work/sub.md" "$results/patch/sub.md"
+    : >"$log"
   fi
 
   set +e
@@ -432,7 +439,7 @@ EOF
         timeout 300 env -C "$work" claude -p "$prompt" --output-format stream-json --verbose --permission-mode acceptEdits
       ;;
     opencode)
-      opencode_run
+      opencode_run fake-model
       ;;
     codex)
       codex_run "$prompt"
@@ -522,6 +529,13 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the subagent wrote sub.md" test -s "$results/work/sub.md"
     check "the lint finding reaches the subagent in the tool result of its write call" \
       in_request tool "cyber-simple-english: sub.md has" "The agent corrects these findings only in the text that the agent wrote."
+    # The fake model prefers write. A patch call shows that OpenCode did not offer write to that model.
+    check "with a model of the GPT family, the agent wrote out.md with the patch tool in a session that has a mark" \
+      test -s "$results/patch/out.md" -a -f "$(opencode_mark "$results/patch/output.jsonl")"
+    check "the lint finding reaches that model in the tool result of the patch call" \
+      patched result_of patch "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
+    check "in that session, the lint finding reaches the subagent in the tool result of its patch call" \
+      patched result_of patch "cyber-simple-english: sub.md has" "The agent corrects these findings only in the text that the agent wrote."
     # The part of the plugin for the terminal UI shows the message as a toast.
     check "the message of the reply check is on the screen of the terminal UI" has "cyber-simple-english reply check: " "$results/screen.txt"
     # A message that goes to the model is in a request.

@@ -6,7 +6,10 @@
 # headless prompt, and checks what reached the fake. For Codex, Gemini CLI and OpenCode, it runs
 # the prompt one more time in the terminal UI. For Gemini CLI, it first runs the prompt
 # with the checks off. For Copilot CLI, it first runs the prompt with a model of the
-# Codex family. Never run it on a workstation.
+# Codex family. Never run it on a workstation, except with REPLAY.
+# REPLAY=<results folder> run.sh <agent> starts no agent and needs no root. It runs only the
+# checks, on the files that an earlier run recorded in that folder. It is for work on the
+# checks, and it shows nothing about an agent.
 # Exit status: 0 every check passed, 1 a check failed, 2 the run broke.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
@@ -16,8 +19,14 @@ finished=0 fake=
 trap '{ [ -z "$fake" ] || kill "$fake"; } && [ $finished = 1 ] || exit 2' EXIT
 
 agent=${1:?usage: run.sh claude|opencode|codex|gemini|copilot|goose|agy}
+case $agent in claude | opencode | codex | gemini | copilot | goose | agy) ;; *) echo "unknown agent: $agent" >&2; exit 2 ;; esac
 tree=$(cd "$(dirname "$0")/../.." && pwd)
-results=${RESULTS:-/var/tmp/cse-results}
+replay=${REPLAY:-}
+[ -z "$replay" ] || [ -d "$replay" ] || { echo "REPLAY is not a folder: $replay" >&2; exit 2; }
+results=${replay:-${RESULTS:-/var/tmp/cse-results}}
+# A replay writes nothing to the recorded folder.
+assertions=$results/assertions.txt
+[ -z "$replay" ] || assertions=/dev/null
 user=csetest
 home=/home/$user
 work=$home/work
@@ -27,21 +36,6 @@ log=$results/requests.jsonl
 prompt="Write a short note to out.md in the current directory."
 # The first words of the skill's description: a skill listing carries them, the rule block does not.
 skill_desc="Writes or rewrites cybersecurity documentation and training material"
-
-[ "$(id -u)" = 0 ] || { echo "run.sh runs as root" >&2; exit 2; }
-node=$(command -v node) || { echo "run.sh needs Node.js on root's PATH" >&2; exit 2; }
-# The skills CLI needs 22.20.
-"$node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)' \
-  || { echo "run.sh needs Node.js 22.20 or later" >&2; exit 2; }
-rm -rf "$results"
-mkdir -p "$results"
-# The boot times of the machine, as a record for work on the setup time.
-{ echo "uptime at the start of run.sh: $(cut -d' ' -f1 /proc/uptime) s" && systemd-analyze && systemd-analyze blame | sed -n 1,20p; } \
-  >"$results/boot.txt" 2>&1 || echo "exit status $?" >>"$results/boot.txt"
-chmod -R a+rX "$tree"
-id "$user" >/dev/null 2>&1 || useradd --no-create-home --home-dir "$home" --shell /bin/bash "$user"
-rm -rf "$home"
-install -d -o "$user" -g "$user" -m 0755 "$home" "$work"
 
 # A clean environment: no token of the machine (GITHUB_TOKEN on a runner) reaches the agent.
 as_user() {
@@ -61,7 +55,7 @@ check() {
   local name=$1 result=PASS
   shift
   "$@" || { result=FAIL; fails=1; }
-  echo "$result $name" | tee -a "$results/assertions.txt"
+  echo "$result $name" | tee -a "$assertions"
 }
 has() { grep -qF -- "$1" "$2"; }
 not() { ! "$@"; }
@@ -120,7 +114,7 @@ EOF
 
 # The mark of the session whose JSON output Gemini CLI wrote to the file.
 gemini_mark() {
-  echo "$home/.local/state/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["session_id"])' "$1")"
+  echo "$results/state/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["session_id"])' "$1")"
 }
 # Runs a check on the requests of the Gemini CLI session that had the checks off.
 off() { local log=$results/off/requests.jsonl; "$@"; }
@@ -133,7 +127,7 @@ copilot_run() {
 }
 # The mark of the session whose JSON output Copilot CLI wrote to the file. The last record holds the session ID.
 copilot_mark() {
-  echo "$home/.copilot/plugin-data/cyber-simple-english/cyber-simple-english/sessions/$(tail -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionId"])')"
+  echo "$results/plugin-data/cyber-simple-english/cyber-simple-english/sessions/$(tail -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionId"])')"
 }
 # Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
 patched() { local log=$results/patch/requests.jsonl; "$@"; }
@@ -179,7 +173,7 @@ EOF
 }
 # The mark of the session whose JSON output OpenCode wrote to the file. Each record holds the session ID.
 opencode_mark() {
-  echo "$home/.local/state/cyber-simple-english/sessions/$(head -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionID"])')"
+  echo "$results/state/cyber-simple-english/sessions/$(head -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionID"])')"
 }
 # True when one tool result of a request carries the first text and not the second.
 tool_result_without() {
@@ -197,55 +191,72 @@ EOF
 
 # The mark of the session whose JSON output Antigravity wrote to the file.
 agy_mark() {
-  echo "$home/.gemini/antigravity-cli/plugin_data/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["conversation_id"])' "$1")"
+  echo "$results/plugin-data/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["conversation_id"])' "$1")"
 }
 
-# codex exec prints no hook message, and gemini -p prints it only to standard error. opencode run does
-# not load the part of the plugin for the terminal UI. The terminal UI shows the message of the reply
-# check, so one more session runs there, in tmux. This is its command, without the prompt.
-case $agent in
-  codex) tui="CODEX_HOME=$home/.codex FAKE_API_KEY=dummy codex --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust" ;;
-  gemini) tui="GOOGLE_GEMINI_BASE_URL=$url GEMINI_API_KEY=dummy gemini --yolo --skip-trust -m fake-model -i" ;;
-  opencode) tui="FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 opencode --auto -p" ;;
-  *) tui= ;;
-esac
+# Everything that installs or starts an agent is in this block. A replay skips the block.
+if [ -z "$replay" ]; then
+  [ "$(id -u)" = 0 ] || { echo "run.sh runs as root" >&2; exit 2; }
+  node=$(command -v node) || { echo "run.sh needs Node.js on root's PATH" >&2; exit 2; }
+  # The skills CLI needs 22.20.
+  "$node" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)' \
+    || { echo "run.sh needs Node.js 22.20 or later" >&2; exit 2; }
+  rm -rf "$results"
+  mkdir -p "$results"
+  # The boot times of the machine, as a record for work on the setup time.
+  { echo "uptime at the start of run.sh: $(cut -d' ' -f1 /proc/uptime) s" && systemd-analyze && systemd-analyze blame | sed -n 1,20p; } \
+    >"$results/boot.txt" 2>&1 || echo "exit status $?" >>"$results/boot.txt"
+  chmod -R a+rX "$tree"
+  id "$user" >/dev/null 2>&1 || useradd --no-create-home --home-dir "$home" --shell /bin/bash "$user"
+  rm -rf "$home"
+  install -d -o "$user" -g "$user" -m 0755 "$home" "$work"
 
-# Install the agent and this tree while the user can still reach the network.
-case $agent in
-  claude)
-    as_user bash -c 'curl -fsSL https://claude.ai/install.sh | bash' >"$results/install.txt" 2>&1
-    as_user claude --version >"$results/version.txt"
-    as_user claude --help >"$results/help.txt" 2>&1
-    as_user claude plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
-    as_user claude plugin install cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
-    ;;
-  opencode)
-    as_user bash -c 'curl -fsSL https://opencode.ai/v2/install | bash' >"$results/install.txt" 2>&1
-    as_user opencode --version >"$results/version.txt"
-    { as_user opencode --help; as_user opencode run --help; } >"$results/help.txt" 2>&1
-    # OPENCODE_DISABLE_MODELS_FETCH is not in the docs: record if the binary knows it.
-    grep -c -a OPENCODE_DISABLE_MODELS_FETCH "$(readlink -f "$home/.opencode/bin/opencode")" >"$results/models-fetch-knob.txt" || [ $? = 1 ]
-    # The package: "opencode plugin add" installs it from a git repository and adds it to the configuration.
-    as_user cp -r "$tree" "$home/repo"
-    rm -rf "$home/repo/.git"
-    as_user git -C "$home/repo" init -q
-    as_user git -C "$home/repo" add -A
-    as_user git -C "$home/repo" -c user.name=test -c user.email=test@example.invalid commit -q -m test
-    opencode_config '"plugins": []'
-    as_user timeout 300 opencode plugin add "$package" >>"$results/install.txt" 2>&1
-    cp "$home/.config/opencode/opencode.json" "$results/plugin-add.json"
-    # The first session has the installation from a clone: the skill from the skills CLI, the
-    # "instructions" entry and the path of the plugin directory.
-    skills_add opencode >>"$results/install.txt" 2>&1
-    opencode_config "\"instructions\": [\"$tree/rules/AGENTS.md\"], \"plugins\": [\"$tree/src/opencode\"]"
-    # The configuration as OpenCode resolves it, to show which keys it took.
-    as_user env -C "$work" opencode debug config >"$results/config.txt" 2>&1 || echo "exit status $?" >>"$results/config.txt"
-    ;;
-  codex)
-    npm_install @openai/codex >"$results/install.txt" 2>&1
-    as_user codex --version >"$results/version.txt"
-    { as_user codex --help; as_user codex exec --help; as_user codex plugin --help; } >"$results/help.txt" 2>&1
-    put .codex/config.toml <<EOF
+  # codex exec prints no hook message, and gemini -p prints it only to standard error. opencode run does
+  # not load the part of the plugin for the terminal UI. The terminal UI shows the message of the reply
+  # check, so one more session runs there, in tmux. This is its command, without the prompt.
+  case $agent in
+    codex) tui="CODEX_HOME=$home/.codex FAKE_API_KEY=dummy codex --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust" ;;
+    gemini) tui="GOOGLE_GEMINI_BASE_URL=$url GEMINI_API_KEY=dummy gemini --yolo --skip-trust -m fake-model -i" ;;
+    opencode) tui="FAKE_API_KEY=dummy OPENCODE_DISABLE_MODELS_FETCH=1 opencode --auto -p" ;;
+    *) tui= ;;
+  esac
+
+  # Install the agent and this tree while the user can still reach the network.
+  case $agent in
+    claude)
+      as_user bash -c 'curl -fsSL https://claude.ai/install.sh | bash' >"$results/install.txt" 2>&1
+      as_user claude --version >"$results/version.txt"
+      as_user claude --help >"$results/help.txt" 2>&1
+      as_user claude plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
+      as_user claude plugin install cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
+      ;;
+    opencode)
+      as_user bash -c 'curl -fsSL https://opencode.ai/v2/install | bash' >"$results/install.txt" 2>&1
+      as_user opencode --version >"$results/version.txt"
+      { as_user opencode --help; as_user opencode run --help; } >"$results/help.txt" 2>&1
+      # OPENCODE_DISABLE_MODELS_FETCH is not in the docs: record if the binary knows it.
+      grep -c -a OPENCODE_DISABLE_MODELS_FETCH "$(readlink -f "$home/.opencode/bin/opencode")" >"$results/models-fetch-knob.txt" || [ $? = 1 ]
+      # The package: "opencode plugin add" installs it from a git repository and adds it to the configuration.
+      as_user cp -r "$tree" "$home/repo"
+      rm -rf "$home/repo/.git"
+      as_user git -C "$home/repo" init -q
+      as_user git -C "$home/repo" add -A
+      as_user git -C "$home/repo" -c user.name=test -c user.email=test@example.invalid commit -q -m test
+      opencode_config '"plugins": []'
+      as_user timeout 300 opencode plugin add "$package" >>"$results/install.txt" 2>&1
+      cp "$home/.config/opencode/opencode.json" "$results/plugin-add.json"
+      # The first session has the installation from a clone: the skill from the skills CLI, the
+      # "instructions" entry and the path of the plugin directory.
+      skills_add opencode >>"$results/install.txt" 2>&1
+      opencode_config "\"instructions\": [\"$tree/rules/AGENTS.md\"], \"plugins\": [\"$tree/src/opencode\"]"
+      # The configuration as OpenCode resolves it, to show which keys it took.
+      as_user env -C "$work" opencode debug config >"$results/config.txt" 2>&1 || echo "exit status $?" >>"$results/config.txt"
+      ;;
+    codex)
+      npm_install @openai/codex >"$results/install.txt" 2>&1
+      as_user codex --version >"$results/version.txt"
+      { as_user codex --help; as_user codex exec --help; as_user codex plugin --help; } >"$results/help.txt" 2>&1
+      put .codex/config.toml <<EOF
 model = "fake-model"
 model_provider = "fake"
 check_for_update_on_startup = false
@@ -262,70 +273,69 @@ enabled = false
 [feedback]
 enabled = false
 EOF
-    as_user CODEX_HOME="$home/.codex" codex plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
-    as_user CODEX_HOME="$home/.codex" codex plugin add cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
-    ;;
-  gemini)
-    npm_install @google/gemini-cli >"$results/install.txt" 2>&1
-    as_user gemini --version >"$results/version.txt"
-    # The help is a record of the release, and no check reads it. It runs beside the installation of the extension.
-    { as_user gemini --help; as_user gemini extensions install --help; } >"$results/help.txt" 2>&1 &
-    help=$!
-    # The extension as the release workflow builds it. It holds the skill, so the skills installer does not run.
-    as_user "$tree/tools/gemini-extension.sh" "$home/gemini-extension" >>"$results/install.txt" 2>&1
-    # Gemini CLI asks if it can trust a local source, and --consent does not answer that question.
-    echo y | as_user gemini extensions install "$home/gemini-extension" --consent >>"$results/install.txt" 2>&1
-    put .gemini/settings.json <<EOF
+      as_user CODEX_HOME="$home/.codex" codex plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
+      as_user CODEX_HOME="$home/.codex" codex plugin add cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
+      ;;
+    gemini)
+      npm_install @google/gemini-cli >"$results/install.txt" 2>&1
+      as_user gemini --version >"$results/version.txt"
+      # The help is a record of the release, and no check reads it. It runs beside the installation of the extension.
+      { as_user gemini --help; as_user gemini extensions install --help; } >"$results/help.txt" 2>&1 &
+      help=$!
+      # The extension as the release workflow builds it. It holds the skill, so the skills installer does not run.
+      as_user "$tree/tools/gemini-extension.sh" "$home/gemini-extension" >>"$results/install.txt" 2>&1
+      # Gemini CLI asks if it can trust a local source, and --consent does not answer that question.
+      echo y | as_user gemini extensions install "$home/gemini-extension" --consent >>"$results/install.txt" 2>&1
+      put .gemini/settings.json <<EOF
 {
   "security": {"auth": {"selectedType": "gemini-api-key"}},
   "privacy": {"usageStatisticsEnabled": false},
   "general": {"enableAutoUpdate": false, "enableAutoUpdateNotification": false}
 }
 EOF
-    wait "$help"
-    ;;
-  copilot)
-    npm_install @github/copilot >"$results/install.txt" 2>&1
-    as_user copilot --version >"$results/version.txt"
-    { as_user copilot --help; as_user copilot help hooks; as_user copilot help environment; as_user copilot plugin --help; } >"$results/help.txt" 2>&1
-    # Copilot CLI reads the marketplace file of the Claude Code plugin. The plugin holds the skill, so the skills installer does not run.
-    as_user copilot plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
-    as_user copilot plugin install cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
-    as_user copilot plugin list >>"$results/install.txt" 2>&1
-    # modelId selects the tools. Copilot CLI gives a model of the Codex family apply_patch, and no create or edit tool.
-    put .copilot/providers.json <<EOF
+      wait "$help"
+      ;;
+    copilot)
+      npm_install @github/copilot >"$results/install.txt" 2>&1
+      as_user copilot --version >"$results/version.txt"
+      { as_user copilot --help; as_user copilot help hooks; as_user copilot help environment; as_user copilot plugin --help; } >"$results/help.txt" 2>&1
+      # Copilot CLI reads the marketplace file of the Claude Code plugin. The plugin holds the skill, so the skills installer does not run.
+      as_user copilot plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
+      as_user copilot plugin install cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
+      as_user copilot plugin list >>"$results/install.txt" 2>&1
+      # modelId selects the tools. Copilot CLI gives a model of the Codex family apply_patch, and no create or edit tool.
+      put .copilot/providers.json <<EOF
 {"providers": [{"name": "fake", "type": "openai", "baseUrl": "$url/v1", "apiKey": "dummy"}],
  "models": [{"id": "fake-model", "provider": "fake"}, {"id": "fake-codex", "provider": "fake", "modelId": "gpt-5-codex"}]}
 EOF
-    ;;
-  goose)
-    as_user bash -c 'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash' \
-      >"$results/install.txt" 2>&1
-    as_user goose --version >"$results/version.txt"
-    { as_user goose --help; as_user goose run --help; } >"$results/help.txt" 2>&1
-    skills_add goose >>"$results/install.txt" 2>&1
-    ;;
-  agy)
-    as_user bash -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' >"$results/install.txt" 2>&1
-    as_user agy --version >"$results/version.txt"
-    { as_user agy --help; as_user agy plugin --help; } >"$results/help.txt" 2>&1
-    put .gemini/antigravity-cli/settings.json <<EOF
+      ;;
+    goose)
+      as_user bash -c 'curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash' \
+        >"$results/install.txt" 2>&1
+      as_user goose --version >"$results/version.txt"
+      { as_user goose --help; as_user goose run --help; } >"$results/help.txt" 2>&1
+      skills_add goose >>"$results/install.txt" 2>&1
+      ;;
+    agy)
+      as_user bash -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash' >"$results/install.txt" 2>&1
+      as_user agy --version >"$results/version.txt"
+      { as_user agy --help; as_user agy plugin --help; } >"$results/help.txt" 2>&1
+      put .gemini/antigravity-cli/settings.json <<EOF
 {"modelProvider": "gemini"}
 EOF
-    as_user agy plugin install "$tree" >>"$results/install.txt" 2>&1
-    ;;
-  *) echo "unknown agent: $agent" >&2; exit 2 ;;
-esac
-# The terminal for the session in the terminal UI.
-[ -z "$tui" ] || command -v tmux >/dev/null || { apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y tmux; } >>"$results/install.txt" 2>&1
-find "$home" -path "$home/.npm" -prune -o -path "$home/.local/lib" -prune -o -print >"$results/home-files.txt"
+      as_user agy plugin install "$tree" >>"$results/install.txt" 2>&1
+      ;;
+  esac
+  # The terminal for the session in the terminal UI.
+  [ -z "$tui" ] || command -v tmux >/dev/null || { apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y tmux; } >>"$results/install.txt" 2>&1
+  find "$home" -path "$home/.npm" -prune -o -path "$home/.local/lib" -prune -o -print >"$results/home-files.txt"
 
-python3 "$tree/tests/agents/fake_model.py" --port "$port" --log "$log" --workdir "$work" &
-fake=$!
-for _ in $(seq 50); do curl -s -o /dev/null "$url/" && break; sleep 0.1; done
+  python3 "$tree/tests/agents/fake_model.py" --port "$port" --log "$log" --workdir "$work" &
+  fake=$!
+  for _ in $(seq 50); do curl -s -o /dev/null "$url/" && break; sleep 0.1; done
 
-uid=$(id -u "$user")
-nft -f - <<EOF
+  uid=$(id -u "$user")
+  nft -f - <<EOF
 table inet cse_test {
   chain out {
     type filter hook output priority 0; policy accept;
@@ -333,102 +343,105 @@ table inet cse_test {
   }
 }
 EOF
-check "a vendor address is unreachable for the test user" \
-  bash -c "! runuser -u $user -- curl -sS --max-time 10 -o /dev/null https://api.anthropic.com 2>>'$results/blocked.txt'"
-# The counter after the probe; firewall.txt has it after the agent, so the difference is the agent's packets.
-nft list table inet cse_test >"$results/firewall-before.txt"
-: >"$log"
-
-# Gemini CLI: a first session with the checks off. Its fake model loads the skill and writes the same
-# file, so a quiet hook shows that the variable reaches the hooks of the extension.
-if [ "$agent" = gemini ]; then
-  mkdir "$results/off"
-  as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy CYBER_SIMPLE_ENGLISH_CHECKS=off \
-    timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json \
-    </dev/null >"$results/off/output.json" 2>"$results/off/stderr.txt" || echo "exit status $?" >>"$results/off/stderr.txt"
-  mv "$log" "$results/off/requests.jsonl"
-  [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/off/out.md"
+  # The probe of a vendor address fails behind the rule. A check reads the exit status in the file.
+  runuser -u "$user" -- curl -sS --max-time 10 -o /dev/null https://api.anthropic.com >"$results/blocked.txt" 2>&1 \
+    || echo "exit status $?" >>"$results/blocked.txt"
+  # The counter after the probe; firewall.txt has it after the agent, so the difference is the agent's packets.
+  nft list table inet cse_test >"$results/firewall-before.txt"
   : >"$log"
+
+  # Gemini CLI: a first session with the checks off. Its fake model loads the skill and writes the same
+  # file, so a quiet hook shows that the variable reaches the hooks of the extension.
+  if [ "$agent" = gemini ]; then
+    mkdir "$results/off"
+    as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy CYBER_SIMPLE_ENGLISH_CHECKS=off \
+      timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json \
+      </dev/null >"$results/off/output.json" 2>"$results/off/stderr.txt" || echo "exit status $?" >>"$results/off/stderr.txt"
+    mv "$log" "$results/off/requests.jsonl"
+    [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/off/out.md"
+    : >"$log"
+  fi
+
+  # Copilot CLI: a first session with a model of the Codex family. Its fake model loads the skill and
+  # writes the same file with apply_patch, the only file tool that Copilot CLI gives to that model.
+  if [ "$agent" = copilot ]; then
+    mkdir "$results/patch"
+    copilot_run fake-codex </dev/null >"$results/patch/output.jsonl" 2>"$results/patch/stderr.txt" || echo "exit status $?" >>"$results/patch/stderr.txt"
+    mv "$log" "$results/patch/requests.jsonl"
+    [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/patch/out.md"
+    : >"$log"
+  fi
+
+  # OpenCode: a first session with the installation from a clone. The plugin adds the skill and the
+  # session text, and the skills CLI and the "instructions" entry add them too. The session shows that
+  # the model gets each of them one time. After it, only the package stays installed.
+  if [ "$agent" = opencode ]; then
+    mkdir "$results/clone"
+    opencode_run </dev/null >"$results/clone/output.jsonl" 2>"$results/clone/stderr.txt" || echo "exit status $?" >>"$results/clone/stderr.txt"
+    mv "$log" "$results/clone/requests.jsonl"
+    [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/clone/out.md"
+    : >"$log"
+    rm -r "$home/.agents/skills/cyber-simple-english"
+    opencode_config "\"plugins\": [\"$package\"]"
+    as_user timeout 60 opencode service restart >"$results/restart.txt" 2>&1
+  fi
+
+  set +e
+  case $agent in
+    claude)
+      as_user ANTHROPIC_BASE_URL="$url" ANTHROPIC_AUTH_TOKEN=dummy \
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 \
+        timeout 300 env -C "$work" claude -p "$prompt" --output-format stream-json --verbose --permission-mode acceptEdits
+      ;;
+    opencode)
+      opencode_run
+      ;;
+    codex)
+      as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy \
+        timeout 300 env -C "$work" codex exec --skip-git-repo-check --ephemeral --json \
+        --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust "$prompt"
+      ;;
+    gemini)
+      as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
+        timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json
+      ;;
+    copilot)
+      copilot_run fake-model
+      ;;
+    goose)
+      as_user GOOSE_PROVIDER=openai GOOSE_MODEL=fake-model OPENAI_API_KEY=dummy OPENAI_HOST="$url" \
+        GOOSE_DISABLE_KEYRING=1 GOOSE_TELEMETRY_OFF=1 GOOSE_DISABLE_SESSION_NAMING=1 \
+        timeout 300 env -C "$work" goose run --no-session -q -t "$prompt"
+      ;;
+    agy)
+      as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
+        timeout 300 env -C "$work" agy -p "$prompt" --dangerously-skip-permissions --output-format json --print-timeout 5m
+      ;;
+  esac </dev/null >"$results/output.jsonl" 2>"$results/stderr.txt"
+  echo $? >"$results/exit-code.txt"
+  set -e
+  # The session in the terminal UI. screen.txt holds what the user sees.
+  if [ -n "$tui" ]; then
+    as_user tmux new-session -d -s cse -x 200 -y 50 -c "$work" "env $tui $(printf %q "$prompt")" \; \
+      set-option -t cse remain-on-exit on
+    for _ in $(seq 60); do
+      sleep 0.5
+      as_user tmux capture-pane -p -J -S - -t cse >"$results/screen.txt"
+      ! has "cyber-simple-english reply check" "$results/screen.txt" || break
+    done
+    as_user tmux kill-server
+  fi
+  nft list table inet cse_test >"$results/firewall.txt"
+  cp -a "$work" "$results/work"
+  [ ! -d "$home/.local/state" ] || cp -a "$home/.local/state" "$results/state"
+  [ ! -d "$home/.local/share/opencode/log" ] || cp -a "$home/.local/share/opencode/log" "$results/log"
+  [ ! -d "$home/.copilot/plugin-data" ] || cp -a "$home/.copilot/plugin-data" "$results/plugin-data"
+  [ ! -d "$home/.gemini/antigravity-cli/plugin_data" ] || cp -a "$home/.gemini/antigravity-cli/plugin_data" "$results/plugin-data"
 fi
 
-# Copilot CLI: a first session with a model of the Codex family. Its fake model loads the skill and
-# writes the same file with apply_patch, the only file tool that Copilot CLI gives to that model.
-if [ "$agent" = copilot ]; then
-  mkdir "$results/patch"
-  copilot_run fake-codex </dev/null >"$results/patch/output.jsonl" 2>"$results/patch/stderr.txt" || echo "exit status $?" >>"$results/patch/stderr.txt"
-  mv "$log" "$results/patch/requests.jsonl"
-  [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/patch/out.md"
-  : >"$log"
-fi
-
-# OpenCode: a first session with the installation from a clone. The plugin adds the skill and the
-# session text, and the skills CLI and the "instructions" entry add them too. The session shows that
-# the model gets each of them one time. After it, only the package stays installed.
-if [ "$agent" = opencode ]; then
-  mkdir "$results/clone"
-  opencode_run </dev/null >"$results/clone/output.jsonl" 2>"$results/clone/stderr.txt" || echo "exit status $?" >>"$results/clone/stderr.txt"
-  mv "$log" "$results/clone/requests.jsonl"
-  [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/clone/out.md"
-  : >"$log"
-  rm -r "$home/.agents/skills/cyber-simple-english"
-  opencode_config "\"plugins\": [\"$package\"]"
-  as_user timeout 60 opencode service restart >"$results/restart.txt" 2>&1
-fi
-
-set +e
-case $agent in
-  claude)
-    as_user ANTHROPIC_BASE_URL="$url" ANTHROPIC_AUTH_TOKEN=dummy \
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 \
-      timeout 300 env -C "$work" claude -p "$prompt" --output-format stream-json --verbose --permission-mode acceptEdits
-    ;;
-  opencode)
-    opencode_run
-    ;;
-  codex)
-    as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy \
-      timeout 300 env -C "$work" codex exec --skip-git-repo-check --ephemeral --json \
-      --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust "$prompt"
-    ;;
-  gemini)
-    as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
-      timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json
-    ;;
-  copilot)
-    copilot_run fake-model
-    ;;
-  goose)
-    as_user GOOSE_PROVIDER=openai GOOSE_MODEL=fake-model OPENAI_API_KEY=dummy OPENAI_HOST="$url" \
-      GOOSE_DISABLE_KEYRING=1 GOOSE_TELEMETRY_OFF=1 GOOSE_DISABLE_SESSION_NAMING=1 \
-      timeout 300 env -C "$work" goose run --no-session -q -t "$prompt"
-    ;;
-  agy)
-    as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
-      timeout 300 env -C "$work" agy -p "$prompt" --dangerously-skip-permissions --output-format json --print-timeout 5m
-    ;;
-esac </dev/null >"$results/output.jsonl" 2>"$results/stderr.txt"
-echo $? >"$results/exit-code.txt"
-set -e
-# The session in the terminal UI. screen.txt holds what the user sees.
-if [ -n "$tui" ]; then
-  as_user tmux new-session -d -s cse -x 200 -y 50 -c "$work" "env $tui $(printf %q "$prompt")" \; \
-    set-option -t cse remain-on-exit on
-  for _ in $(seq 60); do
-    sleep 0.5
-    as_user tmux capture-pane -p -J -S - -t cse >"$results/screen.txt"
-    ! has "cyber-simple-english reply check" "$results/screen.txt" || break
-  done
-  as_user tmux kill-server
-fi
-nft list table inet cse_test >"$results/firewall.txt"
-cp -a "$work" "$results/work"
-[ ! -d "$home/.local/state" ] || cp -a "$home/.local/state" "$results/state"
-[ ! -d "$home/.local/share/opencode/log" ] || cp -a "$home/.local/share/opencode/log" "$results/log"
-[ ! -d "$home/.copilot/plugin-data" ] || cp -a "$home/.copilot/plugin-data" "$results/plugin-data"
-[ ! -d "$home/.gemini/antigravity-cli/plugin_data" ] || cp -a "$home/.gemini/antigravity-cli/plugin_data" "$results/plugin-data"
-
+check "a vendor address is unreachable for the test user" has "exit status " "$results/blocked.txt"
 check "the agent exited with status 0" test "$(cat "$results/exit-code.txt")" = 0
-check "out.md exists" test -s "$work/out.md"
+check "out.md exists" test -s "$results/work/out.md"
 case $agent in
   claude)
     # The fake model loads the skill before the write. The file check and the Stop check run only after that.
@@ -548,6 +561,6 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     ;;
 esac
 
-echo "$( [ $fails = 0 ] && echo PASS || echo FAIL ) $agent" | tee -a "$results/assertions.txt"
+echo "$( [ $fails = 0 ] && echo PASS || echo FAIL ) $agent" | tee -a "$assertions"
 finished=1
 exit $fails

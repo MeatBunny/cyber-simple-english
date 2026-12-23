@@ -64,6 +64,14 @@ The results are in `scratch/agent-tests/<run id>/<agent>/`. The file `assertions
 
 In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, nftables, and bzip2, run `sudo tests/agents/run.sh claude` from a copy of the repository. Give one agent name. The results are then in `/var/tmp/cse-results/`. The OpenCode test also needs git. The Codex, Gemini CLI, and OpenCode tests also need tmux. They read the message of the reply check on the screen of the terminal UI. If tmux is missing, the script installs it with `apt-get`.
 
+To work on the checks without an agent, run them on the results of an earlier run. Give the results folder of one agent and the name of that agent. This example uses the Claude Code results of run `20261222-213000`.
+
+```sh
+REPLAY=scratch/agent-tests/20261222-213000/claude tests/agents/run.sh claude
+```
+
+The command starts no agent CLI. It needs no VM and no root, so you can run it on your workstation. It runs only the checks of `run.sh` on the recorded files: the request log, the agent output, the session marks, and the screen of the terminal UI. It prints one PASS or FAIL line for each check and writes nothing to the folder. A replay shows only that the checks agree with a recording. It shows nothing about an agent, so run the tests in VMs after you change a check. If an older version of `run.sh` recorded the folder, a file that a check reads can be missing, and that check fails.
+
 ## Release process
 
 A tag push that matches `v*` starts the [release workflow](.github/workflows/release.yml). For example, tag `v1.2.0` selects the section that starts with `## 1.2.0,` in the [changelog](CHANGELOG.md). An empty notes file stops the release.

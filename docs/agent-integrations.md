@@ -60,10 +60,11 @@ The plugin includes these components.
 - The skill
 - A hook that tells each session where the skill is. The agent reads the skill for security text, and the rules load with the skill.
 - A hook that records the session where a shell command reads the skill
+- A hook that records the session where your prompt names the skill with `$cyber-simple-english:cyber-simple-english`
 - A check of each Markdown file that the agent adds or updates with `apply_patch`
 - A check of each reply
 
-The checks are advisory and block nothing. They are off until the agent reads the skill in a session. The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The report of the file check goes to the agent. The terminal UI of Codex shows the message of the reply check as a hook warning. `codex exec` prints no hook message.
+The checks are advisory and block nothing. They are off until the agent reads the skill in a session, or until your prompt names the skill. The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The report of the file check goes to the agent. The terminal UI of Codex shows the message of the reply check as a hook warning. `codex exec` prints no hook message.
 
 Codex does not run a hook until you trust it. Start Codex one time in interactive mode. At the "Hooks need review" prompt, review each command in `/hooks` and press **t** to trust it. If you do not trust a hook, `codex exec` skips it and shows no warning. After a plugin update that changes a hook or its script, Codex asks for a new review. The hooks run in the Codex CLI too, not only in the desktop app. The agent tests show this with `codex exec`.
 

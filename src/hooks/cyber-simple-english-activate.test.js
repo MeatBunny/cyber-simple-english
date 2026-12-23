@@ -17,6 +17,7 @@ const {
   recordSession,
   sessionText,
   skillActivated,
+  skillNamed,
   skillRead,
 } = require('./cyber-simple-english-activate');
 
@@ -226,6 +227,32 @@ test('a Codex shell command whose output shows SKILL.md of this skill marks the 
   assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['absolute', 'braces', 'cd', 'directory', 'glob', 'numbered', 'relative', 'truncated', 'variable']);
 });
 
+test('a Codex prompt that names this skill marks the session', (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  t.after(() => fs.rmSync(data, { recursive: true }));
+  const prompt = (text, session = 'none') => JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, turn_id: 't1', cwd: data, prompt: text });
+  const named = (input) => runHook(['--skill-named'], { CLAUDE_PLUGIN_DATA: data, input });
+  const none = ['', 'not json', '{}', '{"prompt": 7}', prompt('Write a note.'), prompt('Use cyber-simple-english for this note.'),
+    prompt('$not-cyber-simple-english'), prompt('$cyber-simple-english-extra'), prompt('$other:cyber-simple-english'),
+    prompt('$cyber-simple-english:other'), prompt('echo $$cyber-simple-english'), prompt('PRICE$cyber-simple-english')];
+  for (const input of none) {
+    assert.equal(skillNamed(input), null, input);
+    assert.deepEqual([named(input).status, named(input).stdout, named(input).stderr], [0, '', ''], input);
+  }
+  assert.deepEqual(fs.readdirSync(data), []);
+  // Codex 0.180.0 names the skill of a plugin with the plugin name before it. A skill from a skill directory has only its own name.
+  named(prompt('Use $cyber-simple-english:cyber-simple-english. Write a note.', 'plugin'));
+  named(prompt('$cyber-simple-english Write a note.', 'start'));
+  named(prompt('Rewrite this step with $cyber-simple-english: "Read the log."', 'colon'));
+  named(prompt('Rewrite this step.\n($cyber-simple-english)', 'end'));
+  const out = named(prompt('$cyber-simple-english', '../escape'));
+  // Codex adds the plain output of this hook to the context of the model.
+  assert.deepEqual([out.status, out.stdout, out.stderr], [0, '', '']);
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['colon', 'end', 'plugin', 'start']);
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
+  assert.deepEqual(hooks.UserPromptSubmit, [{ hooks: [{ type: 'command', command: 'command -v node >/dev/null || exit 0; if [ -n "${PLUGIN_ROOT}" ]; then node "${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js" --skill-named; fi', timeout: 5 }] }]);
+});
+
 test('the Codex plugin marks the session after a shell command and checks a file after a patch', () => {
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
   // Codex names a shell command Bash and a file edit apply_patch in the hook input.
@@ -245,7 +272,7 @@ test('the Codex plugin checks the reply at the end of a turn', () => {
 test('the hook commands of the Codex plugin stay quiet on a system with no node or python3, and write no file in the plugin', (t) => {
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
   const commands = Object.values(hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
-  assert.equal(commands.length, 4);
+  assert.equal(commands.length, 5);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
   t.after(() => fs.rmSync(home, { recursive: true }));
   // Codex shows a hook that exits with another status as a failed hook, after each shell command or patch.

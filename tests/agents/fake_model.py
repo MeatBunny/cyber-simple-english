@@ -17,7 +17,8 @@ cyber-simple-english skill and the write follows, because the checks of the
 Claude Code plugin run only after the skill loads. Codex has no Skill tool: when
 its session text names the skill directory, the first answer is a shell command
 that changes to that directory and reads SKILL.md and the term table there, and the
-write is an apply_patch call. Gemini CLI offers
+write is an apply_patch call. When the prompt names the skill, Codex gives SKILL.md in
+a message, and the fake model reads no file. Gemini CLI offers
 the activate_skill tool: the first answer loads the skill with it. Copilot CLI
 offers the skill tool: the first answer loads the skill with it. Copilot CLI gives
 a model of the Codex family apply_patch as a custom tool in place of its create
@@ -118,7 +119,9 @@ def decide(body, workdir):
         steps.append(("tool", "edit", {"path": str(pathlib.Path(workdir, "out.md")), "oldString": EDIT_OLD, "newString": EDIT_NEW}))
     # The session text of the Codex hook names the skill directory.
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
-    if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
+    # When the prompt names the skill, Codex gives SKILL.md in a message of its own, and the model reads no file.
+    given = "<name>cyber-simple-english:cyber-simple-english</name>" in json.dumps(body)
+    if directory and not given and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
         steps.insert(0, ("tool", "exec_command", {"cmd": f"cd {shlex.quote(directory.group(1))} && cat SKILL.md references/cyber-terms.md"}))
     # The skill listing of Antigravity gives the path of SKILL.md. Its read_file tool takes a "Path".
     listed = re.search(r"- cyber-simple-english \((/[^)\s]+/SKILL\.md)\)", json.dumps(body))
@@ -400,6 +403,10 @@ def self_test():
         assert (items[0]["call_id"], json.loads(items[0]["arguments"])) == ("call_fake_1", {"cmd": "cd /plugin/skills/cyber-simple-english && cat SKILL.md references/cyber-terms.md"}), items[0]
         assert (items[1]["call_id"], json.loads(items[1]["arguments"])["cmd"][:11]) == ("call_fake_2", "apply_patch"), items[1]
         assert items[2]["content"][0]["text"] == FINAL, items[2]
+        # The prompt names the skill, and Codex gives SKILL.md in a message: no read.
+        given = {"role": "user", "content": [{"type": "input_text", "text": "<skill>\n<name>cyber-simple-english:cyber-simple-english</name>\n<path>/plugin/skills/cyber-simple-english/SKILL.md</path>\n---"}]}
+        text = call("/v1/responses", {"model": MODEL, "tools": [shell], "input": [hook, user, given]})[2]
+        assert json.loads(json.loads(text)["output"][0]["arguments"])["cmd"][:11] == "apply_patch", text
         status, kind, text = call("/v1/responses", {"model": MODEL, "input": "Hi"})
         assert json.loads(text)["output"][0]["content"][0]["text"] == SHORT, text
 
@@ -442,7 +449,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 41, len(lines)
+        assert len(lines) == 42, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

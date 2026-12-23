@@ -7,7 +7,7 @@ const path = require('node:path');
 // is installed and when the agent loads it. The rules arrive with the skill. In
 // Claude Code, the hook also sends the term table when the skill loads (see
 // "--cyber" below). In both, it marks the session where the skill loads (see
-// "--skill-read" for Codex). The Gemini CLI extension has its session text in a
+// "--skill-read" and "--skill-named" for Codex). The Gemini CLI extension has its session text in a
 // context file, and its AfterTool hook marks the session with "--skill-activated".
 // The Copilot CLI plugin gets its session text with "--copilot", and its
 // postToolUse hook marks the session with "--copilot-skill".
@@ -126,6 +126,19 @@ function skillRead(input) {
   }
 }
 
+// When a prompt names the skill with "$", Codex puts SKILL.md in the conversation
+// itself and runs no shell command. UserPromptSubmit gives the prompt. Codex names
+// the skill of a plugin "cyber-simple-english:cyber-simple-english".
+function skillNamed(input) {
+  try {
+    const event = JSON.parse(input);
+    return /(^|[^\w$])\$(cyber-simple-english:)?cyber-simple-english(?![\w-]|:\w)/.test(event.prompt) ? event : null;
+  } catch (error) {
+    // No stdin or not an event.
+    return null;
+  }
+}
+
 // Gemini CLI loads the skill with the activate_skill tool. AfterTool gives the
 // name of the skill in tool_input.name, and tool_response.error when the tool failed.
 function skillActivated(input) {
@@ -235,6 +248,10 @@ function main() {
     recordSession(process.env.CLAUDE_PLUGIN_DATA, skillRead(readFirstFile([0])));
     return;
   }
+  if (args[0] === '--skill-named') {
+    recordSession(process.env.CLAUDE_PLUGIN_DATA, skillNamed(readFirstFile([0])));
+    return;
+  }
   if (args[0] === '--skill-activated') {
     recordSession(process.env.CLAUDE_PLUGIN_DATA, skillActivated(readFirstFile([0])));
     return;
@@ -270,5 +287,6 @@ module.exports = {
   recordSession,
   sessionText,
   skillActivated,
+  skillNamed,
   skillRead,
 };

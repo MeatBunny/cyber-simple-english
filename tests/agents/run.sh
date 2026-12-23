@@ -4,9 +4,10 @@
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
 # headless prompt, and checks what reached the fake. For Codex, Gemini CLI and OpenCode, it runs
-# the prompt one more time in the terminal UI. For Gemini CLI, it first runs the prompt
-# with the checks off. For Copilot CLI, it first runs the prompt with a model of the
-# Codex family. Never run it on a workstation, except with REPLAY.
+# the prompt one more time in the terminal UI. For Codex, it first runs a prompt that
+# names the skill. For Gemini CLI, it first runs the prompt with the checks off. For
+# Copilot CLI, it first runs the prompt with a model of the Codex family. Never run it
+# on a workstation, except with REPLAY.
 # REPLAY=<results folder> run.sh <agent> starts no agent and needs no root. It runs only the
 # checks, on the files that an earlier run recorded in that folder. It is for work on the
 # checks, and it shows nothing about an agent.
@@ -111,6 +112,15 @@ for line in open(log, encoding="utf-8"):
 sys.exit(1)
 EOF
 }
+
+# One headless Codex session with the given prompt.
+codex_run() {
+  as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy \
+    timeout 300 env -C "$work" codex exec --skip-git-repo-check --ephemeral --json \
+    --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust "$1"
+}
+# Runs a check on the requests of the Codex session whose prompt named the skill.
+named() { local log=$results/named/requests.jsonl; "$@"; }
 
 # The mark of the session whose JSON output Gemini CLI wrote to the file.
 gemini_mark() {
@@ -350,6 +360,17 @@ EOF
   nft list table inet cse_test >"$results/firewall-before.txt"
   : >"$log"
 
+  # Codex: a first session with a prompt that names the skill. Codex then puts SKILL.md in the conversation
+  # itself, and the fake model reads no file. The session shows that the prompt alone starts the checks.
+  if [ "$agent" = codex ]; then
+    mkdir "$results/named"
+    codex_run "Use \$cyber-simple-english:cyber-simple-english. $prompt" \
+      </dev/null >"$results/named/output.jsonl" 2>"$results/named/stderr.txt" || echo "exit status $?" >>"$results/named/stderr.txt"
+    mv "$log" "$results/named/requests.jsonl"
+    [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/named/out.md"
+    : >"$log"
+  fi
+
   # Gemini CLI: a first session with the checks off. Its fake model loads the skill and writes the same
   # file, so a quiet hook shows that the variable reaches the hooks of the extension.
   if [ "$agent" = gemini ]; then
@@ -397,9 +418,7 @@ EOF
       opencode_run
       ;;
     codex)
-      as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy \
-        timeout 300 env -C "$work" codex exec --skip-git-repo-check --ephemeral --json \
-        --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust "$prompt"
+      codex_run "$prompt"
       ;;
     gemini)
       as_user GOOGLE_GEMINI_BASE_URL="$url" GEMINI_API_KEY=dummy \
@@ -500,6 +519,13 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the skill is listed in a request" \
       in_request developer "- cyber-simple-english:cyber-simple-english: (file: " "/skills/cyber-simple-english/SKILL.md)"
     check "the Stop hook message is on the screen of the terminal UI" has "cyber-simple-english reply check" "$results/screen.txt"
+    # Codex gives SKILL.md in a message of its own, with the name and the path of the skill. No shell command reads the file.
+    check "with a prompt that names the skill, the agent wrote out.md" test -s "$results/named/out.md"
+    check "in that session, Codex gives SKILL.md to the model in a message" \
+      named in_request user "<name>cyber-simple-english:cyber-simple-english</name>" "# Cyber Simple English"
+    check "in that session, no shell command reads the skill" named not in_request any "cat SKILL.md"
+    check "in that session, the lint finding reaches the model as developer context" \
+      named in_request developer "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     ;;
   gemini)
     # Gemini CLI puts the context file of an extension in the first user message of the session.

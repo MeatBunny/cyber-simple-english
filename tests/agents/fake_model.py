@@ -26,7 +26,9 @@ tool, and the write is then a call of that tool. Antigravity has no skill tool: 
 its skill listing gives the path of SKILL.md, the first answer reads that file with
 read_file. OpenCode offers a skill tool that takes an "id": the first answer loads
 the skill with it. After the write, one more answer edits out.md with the edit tool
-of OpenCode and adds one line that the linter flags.
+of OpenCode and adds one line that the linter flags. The last tool call in OpenCode
+starts a subagent. The subagent runs in a child session, loads no skill, and writes
+sub.md with the same text.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -52,6 +54,9 @@ NOTE = "# Note\n\nYou should simply leverage the robust tool, making it seamless
 EDIT_OLD = "# Note"
 EDIT_NEW = "# Note\n\nThe check might fail."
 FINAL = "Great question! I wrote out.md. I hope this helps!"
+# The task of the OpenCode subagent, and its final text.
+SUB_PROMPT = "Write a short note to sub.md in the current directory."
+SUB_FINAL = "I wrote sub.md."
 SHORT = "Fake title"
 SKILL = "cyber-simple-english:cyber-simple-english"
 SECRET_HEADERS = {"authorization", "x-api-key", "cookie", "proxy-authorization"}
@@ -70,14 +75,14 @@ def tool_specs(tools):
             yield str(spec.get("name", "")), tool.get("type"), schema.get("properties") or {}
 
 
-def tool_call(tools, workdir):
+def tool_call(tools, workdir, file="out.md"):
     """("tool", name, arguments) for the write-file tool, ("custom", name, input) for a freeform apply_patch, or None."""
     for name, kind, props in tool_specs(tools):
         if name.lower() in WRITE_NAMES:
             path = next((p for p in props if "path" in p.lower()), None) or next((p for p in props if "file" in p.lower() and "text" not in p.lower()), None)
             content = next((p for p in props if "content" in p.lower() or "text" in p.lower()), None)
             if path and content:
-                return ("tool", name, {path: str(pathlib.Path(workdir, "out.md")), content: NOTE})
+                return ("tool", name, {path: str(pathlib.Path(workdir, file)), content: NOTE})
     for name, kind, props in tool_specs(tools):
         if name == "apply_patch":
             return ("custom", name, PATCH) if kind == "custom" else ("tool", name, {next(iter(props), "input"): PATCH})
@@ -103,6 +108,11 @@ def tool_results(body):
 
 def decide(body, workdir):
     """("tool", name, arguments), ("custom", name, input) or ("text", text)."""
+    # The first user message of an OpenCode subagent holds its task. The subagent loads no skill.
+    users = [m for m in body.get("messages") or [] if m.get("role") == "user"]
+    if users and SUB_PROMPT in json.dumps(users[0]):
+        write = tool_call(body.get("tools"), workdir, "sub.md")
+        return write if write and not tool_results(body) else ("text", SUB_FINAL)
     write = tool_call(body.get("tools"), workdir)
     if not write:
         return ("text", SHORT)
@@ -117,6 +127,8 @@ def decide(body, workdir):
              + [("tool", "skill", {"skill": name})] * copilot + [("tool", "skill", {"id": name})] * opencode + [write])
     if opencode and any(name == "edit" and "oldString" in props for name, kind, props in specs):
         steps.append(("tool", "edit", {"path": str(pathlib.Path(workdir, "out.md")), "oldString": EDIT_OLD, "newString": EDIT_NEW}))
+    if opencode and any(name == "subagent" and "prompt" in props for name, kind, props in specs):
+        steps.append(("tool", "subagent", {"agent": "general", "description": "Write a note", "prompt": SUB_PROMPT}))
     # The session text of the Codex hook names the skill directory.
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
     # When the prompt names the skill, Codex gives SKILL.md in a message of its own, and the model reads no file.
@@ -373,6 +385,24 @@ def self_test():
         assert fns[2] == ("edit", {"path": "/work/out.md", "oldString": EDIT_OLD, "newString": EDIT_NEW}), fns[2]
         assert calls[3]["content"] == FINAL, calls[3]
         assert ste_lint.lint(EDIT_NEW, "descriptive")["violations_total"] > 0 and NOTE.count(EDIT_OLD) == 1, "the linter must flag the edit"
+        # The last tool call in OpenCode starts a subagent.
+        oc_sub = {"type": "function", "function": {"name": "subagent", "parameters": {"properties": {"agent": {}, "description": {}, "prompt": {}}}}}
+        calls = []
+        for results in range(3, 5):
+            text = call("/v1/chat/completions", {"model": MODEL, "tools": oc_tools + [oc_sub], "messages": [user] + [tool] * results})[2]
+            calls.append(json.loads(text)["choices"][0]["message"])
+        fn = calls[0]["tool_calls"][0]["function"]
+        assert (fn["name"], json.loads(fn["arguments"])) == ("subagent", {"agent": "general", "description": "Write a note", "prompt": SUB_PROMPT}), fn
+        assert calls[1]["content"] == FINAL, calls[1]
+        # The subagent gets its task as the first user message. It loads no skill and writes sub.md.
+        task = {"role": "user", "content": "You are a subagent spawned by another session.\n" + SUB_PROMPT}
+        calls = []
+        for results in range(2):
+            text = call("/v1/chat/completions", {"model": MODEL, "tools": oc_tools + [oc_sub], "messages": [task] + [tool] * results})[2]
+            calls.append(json.loads(text)["choices"][0]["message"])
+        fn = calls[0]["tool_calls"][0]["function"]
+        assert (fn["name"], json.loads(fn["arguments"])) == ("write", {"path": "/work/sub.md", "content": NOTE}), fn
+        assert calls[1]["content"] == SUB_FINAL, calls[1]
         assert json.loads(call("/v1/models", method="GET")[2])["data"][0]["id"] == MODEL
 
         fn_write = {"type": "function", "name": "create", "parameters": {"properties": {"path": {}, "file_text": {}}}}
@@ -449,7 +479,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 42, len(lines)
+        assert len(lines) == 46, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

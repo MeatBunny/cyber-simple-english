@@ -150,7 +150,7 @@ The command installs this repository as a package and adds it to the `plugins` a
 
 The rules load with the skill. The package stays on the version that you installed. To get a new version, run `opencode plugin update`.
 
-The checks are advisory and block nothing. They are off until the agent loads the skill in a session. The report of the file check goes to the agent, in the result of the tool. The plugin keeps one empty file for each session in `~/.local/state/cyber-simple-english`.
+The checks are advisory and block nothing. They are off until the agent loads the skill in a session. A subagent gets the file check of the session that started it. The report of the file check goes to the agent, in the result of the tool. The plugin keeps one empty file for each session in `~/.local/state/cyber-simple-english`.
 
 The reply check runs in the terminal UI of OpenCode. If the final reply of a turn breaks the reply rules, the terminal UI shows the message of the check for 10 seconds. The message goes to you and not to the agent. `opencode run` has no terminal UI, so it shows no message.
 

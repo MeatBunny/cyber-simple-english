@@ -417,6 +417,7 @@ EOF
     opencode_run </dev/null >"$results/clone/output.jsonl" 2>"$results/clone/stderr.txt" || echo "exit status $?" >>"$results/clone/stderr.txt"
     mv "$log" "$results/clone/requests.jsonl"
     [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/clone/out.md"
+    [ ! -e "$work/sub.md" ] || mv "$work/sub.md" "$results/clone/sub.md"
     : >"$log"
     rm -r "$home/.agents/skills/cyber-simple-english"
     opencode_config "\"plugins\": [\"$package\"]"
@@ -517,6 +518,10 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     # The fake model then adds one line with the edit tool. The other line of the file has the word "leverage".
     check "after the edit, the finding covers only the new text" \
       tool_result_without "cyber-simple-english: the new text in out.md has 1 STE violations" "leverage"
+    # The fake model then starts a subagent. The subagent runs in a child session, loads no skill there and writes sub.md.
+    check "the subagent wrote sub.md" test -s "$results/work/sub.md"
+    check "the lint finding reaches the subagent in the tool result of its write call" \
+      in_request tool "cyber-simple-english: sub.md has" "The agent corrects these findings only in the text that the agent wrote."
     # The part of the plugin for the terminal UI shows the message as a toast.
     check "the message of the reply check is on the screen of the terminal UI" has "cyber-simple-english reply check: " "$results/screen.txt"
     # A message that goes to the model is in a request.

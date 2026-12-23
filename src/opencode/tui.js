@@ -18,6 +18,10 @@ function setup(context) {
   return context.data.on('session.execution.succeeded', async (event) => {
     try {
       const sessionID = event.data.sessionID;
+      // The final message of a subagent goes to the agent that started it, not to the user.
+      if (context.data.session.get?.(sessionID)?.parentID) {
+        return;
+      }
       await context.data.session.message.sync(sessionID);
       const message = replyCheck(sessionID, finalReply(context.data.session.message.list(sessionID)));
       if (message) {

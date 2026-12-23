@@ -10,6 +10,8 @@
 // - It marks the session where the skill tool loads the skill.
 // - After a write or an edit of a Markdown file in such a session, it runs the file
 //   check (lint_hook.py) and adds the report to the tool result. The check is advisory.
+// - A subagent runs in a child session. It gets the mark and the check of the session
+//   that the user started.
 // tui.js runs the reply check.
 
 import { spawnSync } from 'node:child_process';
@@ -68,6 +70,25 @@ export function fileCheck(event, cwd) {
   return run.status === 2 ? run.stderr.trim() : '';
 }
 
+// The session that the user started. A subagent runs in a child session, and session.get() gives its parent.
+// ponytail: follows at most 10 parents. Raise the number if OpenCode nests subagents deeper.
+export async function topSession(context, sessionID) {
+  try {
+    let id = sessionID;
+    for (let depth = 0; depth < 10; depth += 1) {
+      const { parentID } = await context.session.get({ sessionID: id });
+      if (!parentID) {
+        break;
+      }
+      id = parentID;
+    }
+    return id;
+  } catch (error) {
+    // No session data: the event keeps its own session.
+    return sessionID;
+  }
+}
+
 // The message of the reply check for the final reply of a turn, or ''. tui.js shows it.
 export function replyCheck(sessionID, reply) {
   const run = hook({ hook_event_name: 'Stop', session_id: sessionID, last_assistant_message: reply });
@@ -112,16 +133,25 @@ async function setup(context) {
   }
   // The hook script is a CommonJS module, and the terminal UI of OpenCode cannot load it. tui.js imports this file, so the import is here and not at the top.
   const { default: activate } = await import('../hooks/cyber-simple-english-activate.js');
-  await context.tool.hook('execute.after', quiet((event) => {
-    if (skillLoaded(event)) {
-      activate.recordSession(dataDirectory(), { session_id: event.sessionID });
+  await context.tool.hook('execute.after', async (event) => {
+    try {
+      const loaded = skillLoaded(event);
+      if (!loaded && !fileEvent(event, context.location.directory)) {
+        return;
+      }
+      const sessionID = await topSession(context, event.sessionID);
+      if (loaded) {
+        activate.recordSession(dataDirectory(), { session_id: sessionID });
+      }
+      const report = fileCheck({ ...event, sessionID }, context.location.directory);
+      if (report) {
+        const content = typeof event.result.content === 'string' ? [{ type: 'text', text: event.result.content }] : [...(event.result.content || [])];
+        event.result = { ...event.result, content: [...content, { type: 'text', text: report }] };
+      }
+    } catch (error) {
+      // The plugin stays quiet.
     }
-    const report = fileCheck(event, context.location.directory);
-    if (report) {
-      const content = typeof event.result.content === 'string' ? [{ type: 'text', text: event.result.content }] : [...(event.result.content || [])];
-      event.result = { ...event.result, content: [...content, { type: 'text', text: report }] };
-    }
-  }));
+  });
 }
 
 export default { id: SKILL, setup };

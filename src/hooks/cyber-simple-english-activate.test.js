@@ -559,59 +559,107 @@ test('the OpenCode plugin checks a Markdown file only in a session where the ski
   const saved = { HOME: process.env.HOME, PATH: process.env.PATH };
   // The plugin keeps the session marks below the home directory.
   process.env.HOME = home;
-  const run = (sessionID, tool, input, status = 'completed') => {
+  const run = async (sessionID, tool, input, status = 'completed') => {
     const event = { sessionID, tool, input, status, result: { output: 'ok', content: [{ type: 'text', text: 'ok' }] } };
-    assert.equal(hooks['execute.after'](event), undefined);
+    assert.equal(await hooks['execute.after'](event), undefined);
     return event.result.content;
   };
   const ok = [{ type: 'text', text: 'ok' }];
   const mark = (sessionID) => path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions', sessionID);
   try {
     // No skill load: the check is off.
-    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }), ok);
-    assert.deepEqual(run('ses_a', 'skill', { id: 'opencode' }), ok);
+    assert.deepEqual(await run('ses_a', 'write', { path: 'runbook.md' }), ok);
+    assert.deepEqual(await run('ses_a', 'skill', { id: 'opencode' }), ok);
     assert.equal(fs.existsSync(mark('ses_a')), false);
-    assert.deepEqual(run('ses_a', 'skill', { id: 'cyber-simple-english' }, 'error'), ok);
+    assert.deepEqual(await run('ses_a', 'skill', { id: 'cyber-simple-english' }, 'error'), ok);
     assert.equal(fs.existsSync(mark('ses_a')), false);
     // The skill load makes the mark, and adds no text to its own result.
-    assert.deepEqual(run('ses_a', 'skill', { id: 'cyber-simple-english' }), ok);
+    assert.deepEqual(await run('ses_a', 'skill', { id: 'cyber-simple-english' }), ok);
     assert.equal(fs.readFileSync(mark('ses_a'), 'utf8'), '');
-    const written = run('ses_a', 'write', { path: 'runbook.md' });
+    const written = await run('ses_a', 'write', { path: 'runbook.md' });
     assert.deepEqual(written[0], ok[0]);
     assert.match(written[1].text, /^cyber-simple-english: runbook\.md has 0 STE violations and 1 cyber term\(s\) to replace\.\n {2}cyber term: remediate/);
     assert.ok(written[1].text.endsWith('The agent corrects these findings only in the text that the agent wrote.'), written[1].text);
     // After an edit, the report covers only the new text, and it names a removed protected item.
     fs.writeFileSync(file, 'Then remediate the host.\n\nThe check might fail.\n');
-    const edited = run('ses_a', 'edit', { path: file, oldString: 'Read port 443.', newString: 'The check might fail.' });
+    const edited = await run('ses_a', 'edit', { path: file, oldString: 'Read port 443.', newString: 'The check might fail.' });
     assert.match(edited[1].text, /^cyber-simple-english: the new text in runbook\.md has 1 STE violations and 0 cyber term\(s\) to replace\.\n {2}line 3, banned_modal: might\n/);
     assert.ok(!edited[1].text.includes('remediate'), edited[1].text);
     assert.ok(edited[1].text.includes('removed: 443'), edited[1].text);
     // A tool that failed, another tool, another session and a result with no content list.
-    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }, 'error'), ok);
-    assert.deepEqual(run('ses_a', 'shell', { command: 'ls' }), ok);
-    assert.deepEqual(run('ses_b', 'write', { path: 'runbook.md' }), ok);
+    assert.deepEqual(await run('ses_a', 'write', { path: 'runbook.md' }, 'error'), ok);
+    assert.deepEqual(await run('ses_a', 'shell', { command: 'ls' }), ok);
+    assert.deepEqual(await run('ses_b', 'write', { path: 'runbook.md' }), ok);
     const text = { sessionID: 'ses_a', tool: 'write', input: { path: 'runbook.md' }, status: 'completed', result: { content: 'ok' } };
-    hooks['execute.after'](text);
+    await hooks['execute.after'](text);
     assert.deepEqual(text.result.content[0], ok[0]);
     assert.equal(text.result.content.length, 2);
     // The variable works as in the other agents.
     process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'off';
-    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }), ok);
+    assert.deepEqual(await run('ses_a', 'write', { path: 'runbook.md' }), ok);
     process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'on';
-    assert.equal(run('ses_b', 'write', { path: 'runbook.md' }).length, 2);
+    assert.equal((await run('ses_b', 'write', { path: 'runbook.md' })).length, 2);
     delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
     // The plugin stays quiet: an event with no result, a session ID that is no file name, and a system with no python3.
-    assert.equal(hooks['execute.after']({ sessionID: 'ses_a', tool: 'write', input: { path: 'runbook.md' }, status: 'completed' }), undefined);
-    assert.equal(hooks['execute.after']({ tool: 'skill', input: { id: 'cyber-simple-english' }, status: 'completed' }), undefined);
-    assert.deepEqual(run('../ses_a', 'skill', { id: 'cyber-simple-english' }), ok);
+    assert.equal(await hooks['execute.after']({ sessionID: 'ses_a', tool: 'write', input: { path: 'runbook.md' }, status: 'completed' }), undefined);
+    assert.equal(await hooks['execute.after']({ tool: 'skill', input: { id: 'cyber-simple-english' }, status: 'completed' }), undefined);
+    assert.deepEqual(await run('../ses_a', 'skill', { id: 'cyber-simple-english' }), ok);
     assert.deepEqual(fs.readdirSync(path.dirname(mark('x'))), ['ses_a']);
-    assert.deepEqual(run('../ses_a', 'write', { path: 'runbook.md' }), ok);
+    assert.deepEqual(await run('../ses_a', 'write', { path: 'runbook.md' }), ok);
     process.env.PATH = path.join(home, 'no-such-directory');
-    assert.deepEqual(run('ses_a', 'write', { path: 'runbook.md' }), ok);
+    assert.deepEqual(await run('ses_a', 'write', { path: 'runbook.md' }), ok);
   } finally {
     Object.assign(process.env, saved);
     delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
   }
+});
+
+test('the OpenCode plugin gives the session of a subagent the mark and the checks of the session above it', async (t) => {
+  const { default: plugin, topSession } = await import('../opencode/index.js');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-'));
+  const saved = process.env.HOME;
+  t.after(() => { process.env.HOME = saved; fs.rmSync(home, { recursive: true }); fs.rmSync(directory, { recursive: true }); });
+  process.env.HOME = home;
+  fs.writeFileSync(path.join(directory, 'runbook.md'), 'Then remediate the host.\n');
+  // session.get() of OpenCode 2.6.7 gives the parent of a child session in parentID.
+  const parents = { ses_a: null, ses_child: 'ses_a', ses_grand: 'ses_child', ses_c: null, ses_c_child: 'ses_c', ses_lost: 'ses_none' };
+  const asked = [];
+  const get = async ({ sessionID }) => {
+    asked.push(sessionID);
+    if (!(sessionID in parents)) throw new Error('no session');
+    return { id: sessionID, parentID: parents[sessionID] };
+  };
+  const hooks = {};
+  const hook = async (name, callback) => { hooks[name] = callback; };
+  await plugin.setup({ location: { directory }, skill: { transform: async () => {} }, session: { hook, get }, tool: { hook } });
+  assert.equal(await topSession({ session: { get } }, 'ses_a'), 'ses_a');
+  assert.equal(await topSession({ session: { get } }, 'ses_grand'), 'ses_a');
+  // No session data, or no data for a parent: the event keeps its own session.
+  assert.equal(await topSession({ session: { get } }, 'ses_lost'), 'ses_lost');
+  assert.equal(await topSession({ session: {} }, 'ses_child'), 'ses_child');
+  const run = async (sessionID, tool, input) => {
+    const event = { sessionID, tool, input, status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } };
+    assert.equal(await hooks['execute.after'](event), undefined);
+    return event.result.content.length;
+  };
+  const marks = () => fs.readdirSync(path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions')).sort();
+  assert.equal(await run('ses_child', 'write', { path: 'runbook.md' }), 1);
+  await run('ses_a', 'skill', { id: 'cyber-simple-english' });
+  assert.deepEqual(marks(), ['ses_a']);
+  // The subagent loads no skill. The check runs, because the skill loaded in the session above it.
+  assert.equal(await run('ses_child', 'write', { path: 'runbook.md' }), 2);
+  assert.equal(await run('ses_grand', 'write', { path: 'runbook.md' }), 2);
+  assert.equal(await run('ses_c_child', 'write', { path: 'runbook.md' }), 1);
+  // A subagent that loads the skill marks the session above it.
+  await run('ses_c_child', 'skill', { id: 'cyber-simple-english' });
+  assert.deepEqual(marks(), ['ses_a', 'ses_c']);
+  assert.equal(await run('ses_c', 'write', { path: 'runbook.md' }), 2);
+  // Another tool asks for no session data.
+  asked.length = 0;
+  await run('ses_child', 'shell', { command: 'ls' });
+  await run('ses_child', 'write', { path: 'tool.py' });
+  assert.deepEqual(asked, []);
 });
 
 test('the OpenCode plugin registers the skill and adds the session text one time', async () => {
@@ -677,11 +725,15 @@ test('the OpenCode plugin shows the message of the reply check in the terminal U
   process.env.HOME = home;
   const toasts = [];
   const handlers = {};
-  const sessions = { ses_a: messages('Great question! I wrote out.md.'), ses_b: messages('I wrote out.md.') };
+  const sessions = { ses_a: messages('Great question! I wrote out.md.'), ses_b: messages('I wrote out.md.'), ses_child: messages('Great question! I wrote sub.md.') };
   const context = {
     data: {
       on: (name, callback) => { handlers[name] = callback; return 'stop'; },
-      session: { message: { sync: async (id) => { if (!sessions[id]) throw new Error('no session'); }, list: (id) => sessions[id] } },
+      session: {
+        message: { sync: async (id) => { if (!sessions[id]) throw new Error('no session'); }, list: (id) => sessions[id] },
+        // The session data of OpenCode 2.6.7: the session of a subagent has a parentID.
+        get: (id) => (id === 'ses_child' ? { id, parentID: 'ses_a' } : { id }),
+      },
     },
     ui: { toast: { show: (toast) => toasts.push(toast) } },
   };
@@ -704,6 +756,14 @@ test('the OpenCode plugin shows the message of the reply check in the terminal U
     assert.equal(await handlers['session.execution.succeeded']({}), undefined);
     process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'off';
     await end('ses_a');
+    // The final message of a subagent goes to the agent that started it. The user gets no message for it.
+    process.env.CYBER_SIMPLE_ENGLISH_CHECKS = 'on';
+    await end('ses_child');
+    assert.equal(toasts.length, 1);
+    await end('ses_b');
+    await end('ses_a');
+    assert.equal(toasts.length, 2);
+    toasts.pop();
     delete process.env.CYBER_SIMPLE_ENGLISH_CHECKS;
     process.env.PATH = path.join(home, 'no-such-directory');
     await end('ses_a');

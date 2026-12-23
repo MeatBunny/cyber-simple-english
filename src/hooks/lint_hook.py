@@ -90,6 +90,9 @@ sys.path.insert(0, str(ROOT / "tools" / "ste-dictionary"))
 MAX_HOOK_HITS = 12
 # Codex cuts a hook message at about 2,500 tokens.
 MAX_CONTEXT_CHARS = 6000
+CLOSING = ("The listed text does not follow the Cyber Simple English rules."
+           " The agent corrects these findings only in the text that the agent wrote.")
+STOP = "The report stops here, because it is too long for one hook message."
 CLAUDE_DIR = ".claude"
 ON = ("1", "true", "yes", "on")
 OFF = ("0", "false", "no", "off")
@@ -245,8 +248,7 @@ def report(tool_input, cwd):
     if len(detail) > MAX_HOOK_HITS:
         lines.append(f"  and {len(detail) - MAX_HOOK_HITS} more hit(s).")
     lines += cyber[:MAX_HOOK_HITS]
-    lines.append("The listed text does not follow the Cyber Simple English rules."
-                 " The agent corrects these findings only in the text that the agent wrote.")
+    lines.append(CLOSING)
     return lines + lost
 
 
@@ -358,15 +360,31 @@ def advise(lines):
     return 2
 
 
+def cut(lines):
+    """The lines that fit in one hook message. A report that is too long stops after a whole item, and the closing line stays."""
+    if len("\n".join(lines)) <= MAX_CONTEXT_CHARS:
+        return lines
+    end = [STOP, CLOSING]
+    room = MAX_CONTEXT_CHARS - len("\n".join(end))
+    kept = []
+    for line in lines:
+        room -= len(line) + 1
+        if room < 0:
+            break
+        kept.append(line)
+    # A header with no item below it tells the agent nothing.
+    while kept and kept[-1].startswith("cyber-simple-english: "):
+        kept.pop()
+    return kept + end
+
+
 def context(event, lines):
     """Print the report as additionalContext, which Codex, Gemini CLI and Copilot CLI add to the context of the model.
 
     Codex ignores plain text here, and in Codex and Gemini CLI, exit status 2 replaces the result of the tool.
     Antigravity gets the result of the tool again, with the report after it.
     """
-    text = "\n".join(lines)
-    if len(text) > MAX_CONTEXT_CHARS:
-        text = text[:MAX_CONTEXT_CHARS].rsplit("\n", 1)[0] + "\nThe report stops here, because it is too long for one hook message."
+    text = "\n".join(cut(lines))
     name = event.get("hook_event_name")
     if text and "result" in event:
         # Antigravity CLI before 1.5.22 gives no result. The hook then prints nothing, so the model keeps the result of the tool.

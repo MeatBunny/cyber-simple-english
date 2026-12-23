@@ -439,7 +439,27 @@ def test_a_codex_report_stays_below_the_limit_of_a_hook_message():
         code, out, err = run(patch(body, cwd=d))
         text = context((code, out, err))
     assert len(out) < 7000 and "cyber-simple-english: 0.md has" in text and "39.md" not in text, len(out)
-    assert text.endswith("\nThe report stops here, because it is too long for one hook message."), text[-200:]
+    assert text.endswith("\nThe report stops here, because it is too long for one hook message."
+                         "\nThe listed text does not follow the Cyber Simple English rules."
+                         " The agent corrects these findings only in the text that the agent wrote."), text[-300:]
+
+def test_a_report_that_stops_leaves_no_header_without_an_item():
+    """The cut is after a whole item. A header of a file or of the removed items never stands alone before the stop notice."""
+    removed = "*** Update File: {0}.md\n-Read port {0}.\n+Read the port.\n"
+    with tempfile.TemporaryDirectory() as d:
+        for n in range(100, 140):
+            pathlib.Path(d, f"{n}.md").write_text("Read the port.\n", encoding="utf-8")
+        whole = context(run(patch("".join(removed.format(n) for n in range(100, 110)), cwd=d))).split("\n")
+        assert len(whole) == 30 and whole[1] == "  removed: 100" and len(whole[0]) > len(whole[1]) + len(whole[2]), whole[:3]
+        # One more character in the name of the first file moves each later line by one character.
+        for pad in range(len(whole[0]) + 2):
+            name = "a" * pad + ".md"
+            pathlib.Path(d, name).write_text("Read the port.\n", encoding="utf-8")
+            body = f"*** Update File: {name}\n-Read port 9.\n+Read the port.\n" + "".join(removed.format(n) for n in range(100, 140))
+            lines = context(run(patch(body, cwd=d))).split("\n")
+            stop = lines.index("The report stops here, because it is too long for one hook message.")
+            assert len("\n".join(lines)) <= 6000 and stop == len(lines) - 2, (pad, lines[-3:])
+            assert lines[stop - 1].startswith(("  removed: ", "If the edit was not meant")), (pad, lines[stop - 1])
 
 def load_codex_skill(data, command, session="s1"):
     """Run the activation script as Codex does after a shell command. tool_response holds the output of the command."""

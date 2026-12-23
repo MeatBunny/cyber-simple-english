@@ -11,13 +11,16 @@ const path = require('node:path');
 // context file, and its AfterTool hook marks the session with "--skill-activated".
 // The Copilot CLI plugin gets its session text with "--copilot", and its
 // postToolUse hook marks the session with "--copilot-skill".
+// The PostToolUse hook of the Antigravity plugin marks the session with
+// "--antigravity-skill".
 //
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
 // A change to the hook needs a new trust review.
 // Antigravity and OpenCode get the same sentences from rules/AGENTS.md, and
-// evals/check_numbers.py compares the two texts. Antigravity has no file check:
-// its PostToolUse hook cannot return text to the model.
+// evals/check_numbers.py compares the two texts. Antigravity CLI 1.5.22 and
+// later gives the result of a tool to a PostToolUse hook, and the hook can return
+// a new result. lint_hook.py returns the result of the tool with its report after it.
 //
 // Claude Code caps hook stdout at 10,000 characters. Anything above that is
 // written to a file and replaced by a preview, which defeats the hook.
@@ -145,13 +148,30 @@ function copilotSkill(input) {
   }
 }
 
+// Antigravity has no skill tool. Its agent loads the skill when read_file reads
+// SKILL.md of this skill. PostToolUse gives the path in toolCall.args.Path, and
+// a message in error when the tool failed. A subagent marks the session of its
+// top-level conversation, which is in rootConversationId.
+function antigravitySkill(input) {
+  try {
+    const event = JSON.parse(input);
+    const loaded = event.toolCall.name === 'read_file' && !event.error && /(^|[\\/])cyber-simple-english[\\/]SKILL\.md$/.test(event.toolCall.args.Path);
+    return loaded ? { session_id: event.rootConversationId || event.conversationId } : null;
+  } catch (error) {
+    // No stdin or not an event.
+    return null;
+  }
+}
+
 // The file check and the reply check (lint_hook.py) run only in a session where
 // the skill loaded. The mark is an empty file with the name of the session id,
 // in the plugin's data directory, which Claude Code keeps across a resume and a
 // plugin update. Codex gives its own data directory under the same name, and the
 // hook commands of the Gemini CLI extension set the name to a directory in the
 // home directory of the user. Copilot CLI gives the data directory of the plugin
-// under the same name. A mark that no skill load renewed for SESSION_DAYS
+// under the same name. Antigravity gives the data directory of the plugin as
+// PLUGIN_DATA, and the hook commands of the plugin pass it on under the name
+// above. A mark that no skill load renewed for SESSION_DAYS
 // goes, so the directory stays small. On an error there is no mark, and the
 // checks stay off.
 const SESSION_DAYS = 30;
@@ -218,6 +238,10 @@ function main() {
     recordSession(process.env.CLAUDE_PLUGIN_DATA, copilotSkill(readFirstFile([0])));
     return;
   }
+  if (args[0] === '--antigravity-skill') {
+    recordSession(process.env.CLAUDE_PLUGIN_DATA, antigravitySkill(readFirstFile([0])));
+    return;
+  }
   if (args[0] === '--copilot') {
     process.stdout.write(JSON.stringify({ additionalContext: COPILOT_TEXT }));
     return;
@@ -232,6 +256,7 @@ if (require.main === module) {
 module.exports = {
   MAX_CHARS,
   CYBER_PARTS,
+  antigravitySkill,
   copilotSkill,
   cyberEvent,
   cyberPart,

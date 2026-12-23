@@ -1,0 +1,26 @@
+{
+  "cyber-simple-english": {
+    "PostToolUse": [
+      {
+        "matcher": "^read_file$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null || exit 0; CLAUDE_PLUGIN_DATA=\"${PLUGIN_DATA:-$HOME/.local/state/cyber-simple-english}\" node ./src/hooks/cyber-simple-english-activate.js --antigravity-skill",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^(write_file|edit_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v python3 >/dev/null || exit 0; CLAUDE_PLUGIN_DATA=\"${PLUGIN_DATA:-$HOME/.local/state/cyber-simple-english}\" python3 -B ./src/hooks/lint_hook.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -27,11 +27,11 @@ The text starts with "The cyber-simple-english skill is installed." It holds no 
 
 ## No file feedback
 
-Use Claude Code, Codex, Gemini CLI, Copilot CLI, or OpenCode 2 with its file plugin. In Claude Code, Codex, Gemini CLI, and Copilot CLI, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
+Use Claude Code, Codex, Gemini CLI, Copilot CLI, Antigravity, or OpenCode 2 with its file plugin. In Claude Code, Codex, Gemini CLI, Copilot CLI, and Antigravity, the checks are off until the skill loads in the session. Ask for `cyber-simple-english` by name first, or set `CYBER_SIMPLE_ENGLISH_CHECKS=on`. Then ask the agent to use its file writer to save this exact sentence in a new `sample.md` outside the agent configuration directory.
 
 > You should simply read the log if the check fails.
 
-Inspect the write result for three findings. In Codex, Gemini CLI, and Copilot CLI, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. The Gemini CLI check and the Copilot CLI check need Node.js and Python 3. If one is missing, the check stays quiet. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
+Inspect the write result for three findings. In Codex, Gemini CLI, Copilot CLI, and Antigravity, the report goes to the agent, so ask the agent what the file check reported. A shell command that writes the file bypasses the editor hook. The Codex check needs Python 3, and it runs only after you trust its hooks in `/hooks`. The Gemini CLI check, the Copilot CLI check, and the Antigravity check need Node.js and Python 3. If one is missing, the check stays quiet. The Antigravity check also needs Antigravity CLI 1.5.22 or later. If the result is silent, run `python3 evals/ste_lint.py SAMPLE_PATH` from the repository root. Replace `SAMPLE_PATH` with the absolute path of the sample file. The standalone check needs Python 3. If it finds the problems, check the hook configuration.
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -48,6 +48,7 @@ The file hook checks both the original and resolved paths. If a pattern matches 
 - A rewrite loses a repeated value. The comparison counts distinct values. Check the number of occurrences and their order in both files.
 - `codex exec` shows no message from the reply check. `codex exec` prints no hook message. Use the terminal UI of Codex to see the message.
 - Copilot CLI shows no message from the reply check. The Copilot CLI plugin has no reply check.
+- Antigravity shows no message from the reply check. The Antigravity plugin has no reply check.
 - The reply check reports a problem but the command exits with status 0. Check the [five counts in the reply gate](linting.md#select-a-check). The automatic hook also flags filler. Its warnings do not change the command's exit status.
 - The dictionary count stays zero. Check both `not-approved.tsv` and `approved.txt` in `tools/ste-dictionary/`. If either file is missing, the linter skips the dictionary check. [Build both lists](linting.md#check-terms-and-vocabulary) and confirm that the completion message appears. A word in both lists can still produce zero findings because the linter cannot distinguish parts of speech.
 - A finding persists after a correction. Read the reported line and check for another occurrence. The hook limits the number of details in each report.

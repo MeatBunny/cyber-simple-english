@@ -135,6 +135,11 @@ copilot_mark() {
 # Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
 patched() { local log=$results/patch/requests.jsonl; "$@"; }
 
+# The mark of the session whose JSON output Antigravity wrote to the file.
+agy_mark() {
+  echo "$home/.gemini/antigravity-cli/plugin_data/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["conversation_id"])' "$1")"
+}
+
 # codex exec prints no hook message, and gemini -p prints it only to standard error. The terminal UI
 # shows the message of the reply check, so one more session runs there, in tmux. This is its command,
 # without the prompt.
@@ -349,6 +354,7 @@ nft list table inet cse_test >"$results/firewall.txt"
 cp -a "$work" "$results/work"
 [ ! -d "$home/.local/state" ] || cp -a "$home/.local/state" "$results/state"
 [ ! -d "$home/.copilot/plugin-data" ] || cp -a "$home/.copilot/plugin-data" "$results/plugin-data"
+[ ! -d "$home/.gemini/antigravity-cli/plugin_data" ] || cp -a "$home/.gemini/antigravity-cli/plugin_data" "$results/plugin-data"
 
 check "the agent exited with status 0" test "$(cat "$results/exit-code.txt")" = 0
 check "out.md exists" test -s "$work/out.md"
@@ -439,6 +445,14 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
       in_request system "/rules/cyber-terms.md: The cybersecurity term table. Read it before you write or check security text."
     # Antigravity lists a skill by its name, the path of its SKILL.md and its description.
     check "the skill is listed in a request" in_request system "/skills/cyber-simple-english/SKILL.md): $skill_desc"
+    # The fake model reads SKILL.md at the path in that list before the write. The file check runs only after that.
+    check "the read of SKILL.md left a mark for the session" test -f "$(agy_mark "$results/output.jsonl")"
+    # The PostToolUse hook returns the result of the tool with the report after it. "Created file." is the result of write_file.
+    check "the lint finding reaches the model in the write's tool result, after the result of the tool" \
+      after_tool_result 'Created file.\n\ncyber-simple-english: out.md has'
+    # Antigravity gives a tool result the role "model".
+    check "the finding ends with the closing line of the report" \
+      in_request model "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     ;;
 esac
 

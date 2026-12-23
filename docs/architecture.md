@@ -37,12 +37,13 @@ No installation loads the rule block on its own. The rule block is in [the stand
 
 ## When the checks run
 
-In Claude Code, Codex, Gemini CLI, and Copilot CLI, the checks are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+In Claude Code, Codex, Gemini CLI, Copilot CLI, and Antigravity, the checks are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
 
 - In Claude Code, the first `--cyber` command of the Node script makes the file.
 - Codex has no Skill tool. The agent reads `SKILL.md` with a shell command, and that read loads the skill. After each shell command, a `PostToolUse` hook runs the Node script with `--skill-read`. If the command names `SKILL.md` of this skill, the script makes the file. Codex gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
 - Gemini CLI loads the skill with the `activate_skill` tool. After that tool, an `AfterTool` hook runs the Node script with `--skill-activated`. If the tool loaded this skill, the script makes the file. Gemini CLI gives no data directory to an extension. Thus the hook commands of the extension set `CLAUDE_PLUGIN_DATA` to `~/.local/state/cyber-simple-english`.
 - Copilot CLI loads the skill with the `skill` tool. After that tool, a `postToolUse` hook runs the Node script with `--copilot-skill`. If the tool loaded this skill, the script makes the file. Copilot CLI gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
+- Antigravity has no skill tool. The agent reads `SKILL.md` with `read_file`, and that read loads the skill. After each `read_file` call, a `PostToolUse` hook in [`hooks.json`](../hooks.json) runs the Node script with `--antigravity-skill`. If the tool read `SKILL.md` of this skill, the script makes the file. Its name is the ID of the top-level conversation, so the checks also run for the subagents of that conversation. Antigravity gives the data directory of the plugin to the hooks as `PLUGIN_DATA`. The hook commands pass it on as `CLAUDE_PLUGIN_DATA`. Without `PLUGIN_DATA`, they use `~/.local/state/cyber-simple-english`.
 - If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
 - At each skill load, the script removes the files that are older than 30 days.
 - `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
@@ -81,6 +82,18 @@ Copilot CLI writes a file with `create` and edits a file with `edit`. The Python
 - If `node` or `python3` is missing, the hook command exits with status 0 and no output.
 - A shell command that writes a file starts no file check.
 
+Antigravity writes a file with `write_file` and edits a file with `edit_file`. The Python hook gives the input of each tool the keys of a Claude Code `Write`, `Edit`, or `MultiEdit`. Thus, in a session where the checks run, the report is the same as in Claude Code, with the same exclusions, limits, and last line.
+
+- If `write_file` appends to a file, the report covers only the appended text.
+- Antigravity has no hook output that adds text to a tool result. The `PostToolUse` hook gets the result of the tool. It returns that result, with the report after it, as `overwriteResult` with exit status 0. The model sees both in the result of the tool.
+- Antigravity CLI before 1.5.22 gives the hook no tool result. The hook then prints nothing, so the model keeps the result of the tool.
+- Antigravity also runs the hook after a tool that failed. That tool wrote no text, so the hook prints nothing.
+- The hook stops the report at 6,000 characters, as in Codex.
+- If `node` or `python3` is missing, the hook command exits with status 0 and no output.
+- The hook command starts Python with `-B`, so Python writes no `__pycache__` directory in the plugin. Antigravity keeps the directory of an installed plugin read-only.
+- Antigravity reads the hooks of a plugin from `hooks.json` in the root of the plugin. The other integrations declare their hooks in other files.
+- A shell command that writes a file starts no file check.
+
 OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison and no new text. Thus the report covers the whole file after an `edit` too.
 
 ## Trace a reply
@@ -90,5 +103,7 @@ In a session where the checks run, the `Stop` hook of Claude Code or Codex reads
 Gemini CLI has no `Stop` event. Its `AfterAgent` hook reads the final text of the turn and returns the same `systemMessage`. In Gemini CLI, a `decision` field or exit status 2 starts a retry turn, so the hook uses neither. The terminal UI of Gemini CLI shows the message. `gemini -p` prints the message to standard error, after the words "Hook system message".
 
 Copilot CLI has no reply check. Its `agentStop` hook gets the path of a session log and no reply text. The documentation of Copilot CLI does not give the format of that log.
+
+Antigravity has no reply check. Its `Stop` hook gets no reply text. The only answer that Antigravity reads from that hook, `continue`, keeps the agent running.
 
 The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.

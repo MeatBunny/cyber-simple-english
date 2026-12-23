@@ -20,7 +20,9 @@ that reads SKILL.md there, and the write is an apply_patch call. Gemini CLI offe
 the activate_skill tool: the first answer loads the skill with it. Copilot CLI
 offers the skill tool: the first answer loads the skill with it. Copilot CLI gives
 a model of the Codex family apply_patch as a custom tool in place of its create
-tool, and the write is then a call of that tool.
+tool, and the write is then a call of that tool. Antigravity has no skill tool: when
+its skill listing gives the path of SKILL.md, the first answer reads that file with
+read_file.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -109,6 +111,10 @@ def decide(body, workdir):
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
     if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
         steps.insert(0, ("tool", "exec_command", {"cmd": f"cat {shlex.quote(directory.group(1) + '/SKILL.md')}"}))
+    # The skill listing of Antigravity gives the path of SKILL.md. Its read_file tool takes a "Path".
+    listed = re.search(r"- cyber-simple-english \((/[^)\s]+/SKILL\.md)\)", json.dumps(body))
+    if listed and any(name == "read_file" and "Path" in props for name, kind, props in specs):
+        steps.insert(0, ("tool", "read_file", {"Path": listed.group(1)}))
     done = tool_results(body)
     return steps[done] if done < len(steps) else ("text", FINAL)
 
@@ -398,12 +404,27 @@ def self_test():
             parts += json.loads(text)["candidates"][0]["content"]["parts"]
         assert parts[0] == {"functionCall": {"name": "activate_skill", "args": {"name": "cyber-simple-english"}}}, parts[0]
         assert parts[1]["functionCall"]["name"] == "write_file" and parts[2] == {"text": FINAL}, parts[1:]
+        agy_tools = [{"functionDeclarations": [{"name": "read_file", "parametersJsonSchema": {"properties": {"Path": {}}}},
+                                               {"name": "write_file", "parametersJsonSchema": {"properties": {"Content": {}, "Path": {}}}}]}]
+        listing = {"parts": [{"text": "- cyber-simple-english (/plugin/skills/cyber-simple-english/SKILL.md): Writes or rewrites"}]}
+        parts = []
+        for results in range(3):
+            turns = contents[:1] + [{"role": "model", "parts": [{"functionResponse": {"name": "x", "response": {"output": "ok"}}}]}] * results
+            text = call("/v1beta/models/m:streamGenerateContent?alt=sse", {"contents": turns, "tools": agy_tools, "systemInstruction": listing})[2]
+            parts += events(text)[0]["candidates"][0]["content"]["parts"]
+        assert parts[0] == {"functionCall": {"name": "read_file", "args": {"Path": "/plugin/skills/cyber-simple-english/SKILL.md"}}}, parts[0]
+        assert parts[1] == {"functionCall": {"name": "write_file", "args": {"Path": "/work/out.md", "Content": NOTE}}}, parts[1]
+        assert parts[2] == {"text": FINAL}, parts[2]
+        # The read_file tool of Gemini CLI takes a "file_path". It gets no read of SKILL.md.
+        gem_read = [{"functionDeclarations": [{"name": "read_file", "parametersJsonSchema": {"properties": {"file_path": {}}}}, *gem_write["functionDeclarations"]]}]
+        text = call("/v1beta/models/m:generateContent", {"contents": contents[:1], "tools": gem_read, "systemInstruction": listing})[2]
+        assert json.loads(text)["candidates"][0]["content"]["parts"][0]["functionCall"]["name"] == "write_file", text
         assert json.loads(call("/v1beta/models/m:countTokens", {"contents": contents})[2]) == {"totalTokens": 10}
         assert call("/v1/other", {})[0] == 404 and call("/v1beta/models/m:other", {})[0] == 404 and call("/other", method="GET")[0] == 404
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 34, len(lines)
+        assert len(lines) == 38, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

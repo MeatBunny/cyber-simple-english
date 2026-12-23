@@ -12,7 +12,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [GitHub Copilot CLI](#github-copilot-cli) | Included | Short text from a hook | Skill reference | After skill load | No |
 | [Goose](#goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | Optional | No |
-| [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | No | No |
+| [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | After skill load | No |
 
 The table describes the integrations in this repository. The [agent tests](../CONTRIBUTING.md#test-the-agent-integrations) start each agent in the table and check what reaches the model. Other agents that accept [Agent Skills](https://agentskills.io) can try the manual install. The project has not tested those agents.
 
@@ -175,13 +175,27 @@ Restart OpenCode. Try the rewrite below. If you enabled the plugin, also run the
 
 ## Google Antigravity
 
+Install Node.js and Python 3 for the hooks. Run this command in a terminal.
+
 ```
 agy plugin install https://github.com/MeatBunny/cyber-simple-english
 ```
 
-The plugin installs the skill and two Antigravity rules. One rule is a short text that is always on. It says that the skill is installed and that the agent loads the skill for security text. The writing rules arrive with the skill. The other rule is the term table, which the agent reads only for security text.
+Antigravity runs the hooks of an enabled plugin and does not ask you to review them. If an older version of the plugin is installed, the same command replaces it. The plugin includes these components.
 
-Check the installed plugin for both rules. Try the rewrite below with a security term such as `blocklist`.
+- The skill
+- A rule that is always on. It is a short text. It says that the skill is installed and that the agent loads the skill for security text. The writing rules arrive with the skill.
+- A rule with the term table, which the agent reads only for security text
+- A hook that records the session where the agent reads the skill
+- A check of each Markdown file that the agent writes with `write_file` or edits with `edit_file`
+
+The file check is advisory and blocks nothing. It is off until the agent reads `SKILL.md` of the skill in a session. The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The report of the file check goes to the agent, in the result of the tool. The file check needs Antigravity CLI 1.5.22 or later. With an older version, the check stays quiet. The hooks are `sh` commands. They keep one empty file for each session in the data directory that Antigravity gives to the plugin. For Antigravity CLI, that directory is `~/.gemini/antigravity-cli/plugin_data/cyber-simple-english`.
+
+The agent tests run the plugin in Antigravity CLI on Linux. The project has not tested the hooks in the Antigravity App, in the Antigravity IDE, or on Windows.
+
+The plugin has no reply check. At the end of a turn, Antigravity gives a hook no reply text. The only answer that Antigravity reads from that hook keeps the agent running.
+
+Start a new session. Run `agy plugin list --json` and check the output for the skill, both rules, and the hook `cyber-simple-english`. Try the rewrite below with a security term such as `blocklist`. To verify the file check, ask the agent to read the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported.
 
 ## Manual install
 

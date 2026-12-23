@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advisory writing checks for Claude Code, Codex, Gemini CLI and Copilot CLI hooks. Never blocks.
+"""Advisory writing checks for Claude Code, Codex, Gemini CLI, Copilot CLI and Antigravity hooks. Never blocks.
 
 Both checks are off until the cyber-simple-english skill loads in the session. The
 activation script then makes an empty file with the name of the session id in
@@ -49,6 +49,14 @@ additionalContext at the top level of the output, with exit status 0. Copilot CL
 that text to the result of the tool. It runs the hook only after a tool that succeeded.
 Copilot CLI has no reply check: its agentStop hook gets the path of a transcript and no
 reply text.
+
+PostToolUse in Antigravity (write_file, edit_file): the event has other field names, and
+antigravity() gives it the form above. Antigravity has no field that adds text to the result
+of a tool. The hook gets that result and returns it as overwriteResult, with the report after
+it, and exit status 0. Antigravity runs the hook after a tool that failed too, and the hook
+then prints nothing. The plugin data directory comes as PLUGIN_DATA, and the hook commands
+pass it on as CLAUDE_PLUGIN_DATA. Antigravity has no reply check: its Stop hook gets no reply
+text, and its only answer keeps the agent running.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
@@ -151,7 +159,7 @@ def post_tool_use(event):
         # Gemini CLI runs the hook after a tool that failed too, and that tool wrote no text.
         failed = (event.get("tool_response") or {}).get("error")
         return 0 if failed else context(event, report(tool_input, cwd))
-    if event.get("hook_event_name") == "postToolUse":
+    if event.get("hook_event_name") == "postToolUse" or "result" in event:
         return context(event, report(tool_input, cwd))
     return advise(report(tool_input, cwd))
 
@@ -173,6 +181,25 @@ def copilot(event):
         tool_input = {COPILOT_KEYS[key]: value for key, value in args.items() if key in COPILOT_KEYS}
     return {"hook_event_name": "postToolUse", "session_id": event.get("sessionId"), "cwd": event.get("cwd"),
             "tool_name": name, "tool_input": tool_input}
+
+
+def antigravity(event):
+    """A PostToolUse event of Antigravity in the form of the other agents.
+
+    write_file gets the tool_input of a Write, or of an Edit with no old text when it appends. edit_file gets
+    that of a MultiEdit. Another tool, and a tool that failed, gets an empty tool_input. A subagent gets the
+    session of its top-level conversation. "result" is the result of the tool, which the report goes after.
+    """
+    name, args = event["toolCall"].get("name"), event["toolCall"].get("args")
+    tool_input = {}
+    if isinstance(args, dict) and not event.get("error"):
+        if name == "write_file":
+            tool_input = {"file_path": args.get("Path"), **({"new_string": args.get("Content")} if args.get("Append") else {})}
+        elif name == "edit_file":
+            tool_input = {"file_path": args.get("Path"), "edits": [{"old_string": edit.get("Target"), "new_string": edit.get("Replacement")}
+                                                                    for edit in args.get("Edits") or [args]]}
+    return {"hook_event_name": "PostToolUse", "session_id": event.get("rootConversationId") or event.get("conversationId"),
+            "cwd": event.get("cwd"), "tool_name": name, "tool_input": tool_input, "result": event.get("result")}
 
 
 def report(tool_input, cwd):
@@ -327,12 +354,17 @@ def context(event, lines):
     """Print the report as additionalContext, which Codex, Gemini CLI and Copilot CLI add to the context of the model.
 
     Codex ignores plain text here, and in Codex and Gemini CLI, exit status 2 replaces the result of the tool.
+    Antigravity gets the result of the tool again, with the report after it.
     """
     text = "\n".join(lines)
     if len(text) > MAX_CONTEXT_CHARS:
         text = text[:MAX_CONTEXT_CHARS].rsplit("\n", 1)[0] + "\nThe report stops here, because it is too long for one hook message."
     name = event.get("hook_event_name")
-    if text:
+    if text and "result" in event:
+        # Antigravity CLI before 1.5.22 gives no result. The hook then prints nothing, so the model keeps the result of the tool.
+        if isinstance(event["result"], str):
+            print(json.dumps({"overwriteResult": "\n\n".join(filter(None, (event["result"], text)))}))
+    elif text:
         # Copilot CLI reads the field at the top level of the output.
         output = {"additionalContext": text}
         print(json.dumps(output if name == "postToolUse" else {"hookSpecificOutput": {"hookEventName": name, **output}}))
@@ -371,6 +403,8 @@ def main():
     try:
         if "toolName" in event:
             event = copilot(event)
+        elif "toolCall" in event:
+            event = antigravity(event)
         if not active(event):
             return 0
         name = event.get("hook_event_name", "")

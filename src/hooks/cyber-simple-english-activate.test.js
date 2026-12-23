@@ -8,6 +8,7 @@ const test = require('node:test');
 const {
   MAX_CHARS,
   CYBER_PARTS,
+  antigravitySkill,
   copilotSkill,
   cyberEvent,
   cyberPart,
@@ -373,6 +374,75 @@ test('the Copilot CLI plugin gives the session text, marks the session after the
   // Copilot CLI shows the stderr of a hook that exits with status 2 to the user. A system with no node or python3 stays quiet.
   for (const hook of [hooks.sessionStart[0], ...hooks.postToolUse]) {
     assert.deepEqual(run(hook, create, { PATH: path.join(data, 'no-such-directory') }), [0, '', ''], hook.bash);
+  }
+});
+
+test('an Antigravity read of SKILL.md of this skill marks the session', () => {
+  const skill = '/home/u/.gemini/config/plugins/cyber-simple-english/skills/cyber-simple-english/SKILL.md';
+  const read = (file, extra) => JSON.stringify({ hookEventName: 'PostToolUse', conversationId: 's1', rootConversationId: 's1', cwd: '/', toolCall: { id: 'c1', name: 'read_file', args: { Path: file } }, result: 'Showing lines 1-99 of 99', error: '', ...extra });
+  assert.deepEqual(antigravitySkill(read(skill)), { session_id: 's1' });
+  assert.deepEqual(antigravitySkill(read('C:\\Users\\u\\skills\\cyber-simple-english\\SKILL.md')), { session_id: 's1' });
+  // A subagent marks the session of its top-level conversation. Antigravity CLI before 1.5.22 gives only conversationId.
+  assert.deepEqual(antigravitySkill(read(skill, { conversationId: 'sub1' })), { session_id: 's1' });
+  assert.deepEqual(antigravitySkill(read(skill, { rootConversationId: undefined })), { session_id: 's1' });
+  const inputs = ['', 'not json', '{}', '{"toolCall": 7}', '{"toolCall": {"name": "read_file"}}', '{"toolCall": {"name": "read_file", "args": "text"}}',
+    read('/home/u/.gemini/config/skills/skill-creator/SKILL.md'), read('/home/u/skills/not-cyber-simple-english/SKILL.md'),
+    read('/home/u/skills/cyber-simple-english/references/cyber-terms.md'), read('/home/u/skills/cyber-simple-english/SKILL.md.bak'), read(7),
+    read(skill, { result: '', error: 'file does not exist' }), read(skill, { toolCall: { name: 'write_file', args: { Path: skill } } })];
+  for (const input of inputs) {
+    assert.equal(antigravitySkill(input), null, input);
+  }
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const load = (input) => runHook(['--antigravity-skill'], { CLAUDE_PLUGIN_DATA: data, input });
+  for (const input of [...inputs, read(skill, { rootConversationId: '../escape' }), read(skill, { conversationId: undefined, rootConversationId: undefined })]) {
+    const out = load(input);
+    assert.deepEqual([out.status, out.stdout, out.stderr], [0, '', ''], input);
+  }
+  assert.deepEqual(fs.readdirSync(data), []);
+  load(read(skill));
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')), ['s1']);
+});
+
+test('the Antigravity plugin marks the session after a read of the skill and checks a file after a write', () => {
+  const root = path.resolve(__dirname, '..', '..');
+  const groups = JSON.parse(fs.readFileSync(path.join(root, 'hooks.json'), 'utf8'));
+  assert.deepEqual(Object.keys(groups), ['cyber-simple-english']);
+  const hooks = groups['cyber-simple-english'];
+  assert.deepEqual(Object.keys(hooks), ['PostToolUse']);
+  const after = (tool) => hooks.PostToolUse.filter((entry) => new RegExp(entry.matcher).test(tool)).flatMap((entry) => entry.hooks);
+  assert.deepEqual(['read_file', 'write_file', 'edit_file', 'run_command', 'read_resource', 'mcp_fs_write_file'].map((tool) => after(tool).length), [1, 1, 1, 0, 0, 0]);
+  assert.deepEqual(after('write_file'), after('edit_file'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const data = path.join(home, 'plugin_data');
+  // Antigravity runs the command with sh in the directory of the plugin, with the data directory of the plugin in PLUGIN_DATA.
+  const run = (tool, event, env) => {
+    const input = JSON.stringify({ hookEventName: 'PostToolUse', conversationId: 's1', rootConversationId: 's1', cwd: home, result: 'Created file.', error: '', ...event });
+    const out = spawnSync('/bin/sh', ['-c', after(tool)[0].command], { input, cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, PLUGIN_DATA: data, ...env } });
+    return [out.status, out.stdout, out.stderr];
+  };
+  const file = path.join(home, 'notes.md');
+  fs.writeFileSync(file, 'You should simply restart the service.\n');
+  const write = { toolCall: { name: 'write_file', args: { Path: file, Content: 'You should simply restart the service.\n' } } };
+  const read = { toolCall: { name: 'read_file', args: { Path: path.join(root, 'skills', 'cyber-simple-english', 'SKILL.md') } } };
+  assert.deepEqual(run('write_file', write), [0, '', '']);
+  assert.deepEqual(run('read_file', { toolCall: { name: 'read_file', args: { Path: file } } }), [0, '', '']);
+  assert.deepEqual(fs.readdirSync(home), ['notes.md']);
+  assert.deepEqual(run('read_file', read), [0, '', '']);
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')), ['s1']);
+  const [status, stdout, stderr] = run('write_file', write);
+  assert.deepEqual([status, stderr, Object.keys(JSON.parse(stdout))], [0, '', ['overwriteResult']]);
+  assert.match(JSON.parse(stdout).overwriteResult, /^Created file\.\n\ncyber-simple-english: notes\.md has /);
+  assert.deepEqual(run('write_file', write, { CYBER_SIMPLE_ENGLISH_CHECKS: 'off' }), [0, '', '']);
+  // Without PLUGIN_DATA, the mark goes to the home directory of the user, and the check finds it there.
+  assert.deepEqual(run('write_file', write, { PLUGIN_DATA: '' }), [0, '', '']);
+  assert.deepEqual(run('read_file', read, { PLUGIN_DATA: '' }), [0, '', '']);
+  assert.deepEqual(fs.readdirSync(path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions')), ['s1']);
+  assert.match(JSON.parse(run('write_file', write, { PLUGIN_DATA: '' })[1]).overwriteResult, /^Created file\.\n\ncyber-simple-english: notes\.md has /);
+  // Antigravity keeps the directory of the plugin read-only, so Python writes no __pycache__ directory there.
+  assert.ok(after('write_file')[0].command.includes('python3 -B '));
+  // A system with no node or python3 stays quiet.
+  for (const tool of ['read_file', 'write_file']) {
+    assert.deepEqual(run(tool, write, { PATH: path.join(home, 'no-such-directory') }), [0, '', ''], tool);
   }
 });
 

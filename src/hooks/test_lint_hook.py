@@ -705,6 +705,118 @@ def test_the_copilot_file_check_is_off_until_the_agent_loads_the_skill():
             assert bool(copilot_context(run(other, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
         assert run(event, env={**env, "CLAUDE_PLUGIN_DATA": ""}) == (0, "", "")
 
+def agy(tool, args, **event):
+    """A PostToolUse event as Antigravity sends it. A subagent has its own conversationId."""
+    return {"hookEventName": "PostToolUse", "conversationId": "s1", "rootConversationId": "s1", "cwd": "/", "stepIdx": 6,
+            "toolCall": {"id": "c1", "name": tool, "args": args}, "result": "Created file.", "error": "", **event}
+
+def agy_report(result, before="Created file.\n\n"):
+    """The report as Antigravity reads it: overwriteResult holds the result of the tool, then the report. Exit status 0, nothing on stderr."""
+    code, out, err = result
+    assert code == 0 and err == "", (code, err)
+    if not out:
+        return ""
+    output = json.loads(out)
+    assert list(output) == ["overwriteResult"] and output["overwriteResult"].startswith(before), out
+    return output["overwriteResult"][len(before):]
+
+def test_an_antigravity_write_of_a_new_file_gets_the_same_report_as_in_claude_code():
+    with tempfile.TemporaryDirectory() as d:
+        path = write_slop(d)
+        text = agy_report(run(agy("write_file", {"Path": path, "Content": SLOP})))
+        relative = agy_report(run(agy("write_file", {"Path": "notes.md", "Content": SLOP, "Overwrite": True}, cwd=d)))
+        claude = run(post(path))[2]
+        # A tool with no text result gets the report alone. Without the result of the tool, the hook cannot keep it.
+        assert agy_report(run(agy("write_file", {"Path": path, "Content": SLOP}, result="")), "") == text
+        assert run({k: v for k, v in agy("write_file", {"Path": path, "Content": SLOP}).items() if k != "result"}) == (0, "", "")
+        event = agy("write_file", {"Path": path, "Content": "It has been done.\n"})
+        pathlib.Path(path).write_text("It has been done.\n", encoding="utf-8")
+        assert run(event) == (0, "", "")
+        tense = agy_report(run(event, env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"}))
+    assert text.startswith("cyber-simple-english: notes.md has ") and "line 1, banned_modal: should" in text, text
+    assert text.endswith("The listed text does not follow the Cyber Simple English rules."
+                         " The agent corrects these findings only in the text that the agent wrote."), text
+    assert relative == text and claude == text + "\n" and "line 1, perfect_tense: has been" in tense, (relative, claude, tense)
+
+def test_an_antigravity_write_that_appends_reports_only_the_new_text():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You might wait.\n", encoding="utf-8")
+        text = agy_report(run(agy("write_file", {"Path": str(path), "Content": "You might wait.\n", "Append": True})))
+    assert text.startswith("cyber-simple-english: the new text in notes.md has 1 STE violations and 0 cyber term(s)"), text
+    assert "line 5, banned_modal: might" in text and "line 1" not in text and "remediate" not in text, text
+
+def test_an_antigravity_edit_of_one_line_reports_only_that_line():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You might wait.\n\nIt is robust.\n", encoding="utf-8")
+        edit = {"Path": str(path), "Target": "Wait.", "Replacement": "You might wait."}
+        text = agy_report(run(agy("edit_file", edit)))
+        several = {"Path": str(path), "Edits": [{"Target": "Wait.", "Replacement": "You might wait."}, {"Target": "It is strong.", "Replacement": "It is robust."}]}
+        both = agy_report(run(agy("edit_file", several)))
+        # Antigravity runs the hook after a tool that failed too. The file then holds only older text.
+        assert run(agy("edit_file", edit, result="", error="target not found")) == (0, "", "")
+        path.write_text(OLD + "Wait for the scan.\n\nIt is robust.\n", encoding="utf-8")
+        assert run(agy("edit_file", {**edit, "Replacement": "Wait for the scan."})) == (0, "", "")
+    assert text.startswith("cyber-simple-english: the new text in notes.md has 1 STE violations and 0 cyber term(s)"), text
+    assert "line 5, banned_modal: might" in text, text
+    assert "line 1" not in text and "robust" not in text and "remediate" not in text, text
+    assert "line 5, banned_modal: might" in both and "line 7, slop_word: robust" in both and "line 1" not in both, both
+
+def test_an_antigravity_edit_names_the_protected_items_that_it_removed():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "steps.md")
+        path.write_text("Read the log on port 22.\nRestart the service.\n", encoding="utf-8")
+        text = agy_report(run(agy("edit_file", {"Path": str(path), "Target": "Run `systemctl restart sshd` to restart the service.",
+                                                "Replacement": "Restart the service."})))
+    assert text.startswith("cyber-simple-english: the edit removed 1 protected item(s) from steps.md."), text
+    assert "removed: systemctl restart sshd" in text and "removed: 22" not in text, text
+
+def test_an_antigravity_event_gets_no_report_for_other_files_and_excluded_paths():
+    with tempfile.TemporaryDirectory() as d:
+        write = lambda path: agy("write_file", {"Path": path, "Content": SLOP}, cwd=d)
+        assert run(write(write_slop(d, "tool.py"))) == (0, "", "")
+        assert run(write(write_slop(pathlib.Path(d, ".claude"), "MEMORY.md"))) == (0, "", "")
+        assert run(write(write_slop(d)), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
+        assert run(write("missing.md")) == (0, "", "")
+        assert run(agy("read_file", {"Path": write_slop(d)})) == (0, "", "")
+        for args in (None, "text", "{", 7, [], {}, {"Content": SLOP}, {"Path": None}, {"Path": 7}):
+            for tool in ("write_file", "edit_file"):
+                assert run(agy(tool, args, cwd=d)) == (0, "", ""), (tool, args)
+        for edits in (7, [7], [{"Target": "x", "Replacement": 7}]):
+            assert run(agy("edit_file", {"Path": "notes.md", "Edits": edits}, cwd=d)) == (0, "", ""), edits
+        for event in ({"toolCall": None}, {"toolCall": 7}, {"toolCall": {"name": "write_file"}}, {"toolCall": {"name": 7, "args": {"Path": write_slop(d)}}}):
+            assert run(event) == (0, "", ""), event
+
+def load_agy_skill(data, path, session="s1", **event):
+    """Run the activation script as Antigravity does after a read_file call."""
+    event = agy("read_file", {"Path": path}, conversationId=session, rootConversationId=session, **event)
+    r = subprocess.run(["node", str(ACTIVATE), "--antigravity-skill"], input=json.dumps(event), capture_output=True, text=True,
+                       check=True, env={**os.environ, "CLAUDE_PLUGIN_DATA": data})
+    assert (r.stdout, r.stderr) == ("", ""), r
+
+def test_the_antigravity_file_check_is_off_until_the_agent_reads_the_skill():
+    skill = "/home/u/.gemini/config/plugins/cyber-simple-english/skills/cyber-simple-english/SKILL.md"
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        event = agy("write_file", {"Path": write_slop(d), "Content": SLOP})
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        assert run(event, env=env) == (0, "", "")
+        load_agy_skill(data, "/home/u/.gemini/config/plugins/cyber-simple-english/README.md")
+        load_agy_skill(data, "/home/u/.gemini/config/skills/skill-creator/SKILL.md")
+        load_agy_skill(data, skill, "s2")
+        load_agy_skill(data, skill, result="", error="file does not exist")
+        assert run(event, env=env) == (0, "", "")
+        load_agy_skill(data, skill)
+        assert "notes.md has" in agy_report(run(event, env=env))
+        # The mark of the top-level conversation covers the write of a subagent.
+        assert "notes.md has" in agy_report(run({**event, "conversationId": "sub1"}, env=env))
+        for value, on in (("on", True), ("off", False), ("", True)):
+            assert bool(agy_report(run(event, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
+        for value, on in (("on", True), ("off", False), ("", False)):
+            other = {**event, "conversationId": "s3", "rootConversationId": "s3"}
+            assert bool(agy_report(run(other, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
+        assert run(event, env={**env, "CLAUDE_PLUGIN_DATA": ""}) == (0, "", "")
+
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)
     assert r.returncode == 0

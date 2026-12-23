@@ -117,6 +117,9 @@ echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.co
 ag update
 ag -y install nodejs
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)'
+# In a new VM, no apt job starts, and the first SSH login does not wait for the scripts of the login message.
+systemctl disable apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service
+chmod -x /etc/update-motd.d/*
 apt-get clean
 truncate -s 0 /etc/machine-id
 rm -rf /var/lib/dhcp/* /var/lib/systemd/network/*
@@ -259,7 +262,6 @@ one() { # agent: 0 pass, 10 test failure, anything else a broken run
   mark "$agent" "VM running"
   remote wait_ssh "$name"
   mark "$agent" "SSH up"
-  remote guest "$name" sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer unattended-upgrades </dev/null
   git -C "$root" ls-files -z | tar -C "$root" --null -T - -cf - | remote guest "$name" 'sudo mkdir -p /opt/cse && sudo tar -x -C /opt/cse'
   mark "$agent" "test start"
   remote guest "$name" sudo timeout 20m /opt/cse/tests/agents/run.sh "$agent" </dev/null >"$out/$agent/run.log" 2>&1 || rc=$?

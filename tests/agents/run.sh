@@ -515,6 +515,9 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
       in_request tool "node_modules/cyber-simple-english/skills/cyber-simple-english/references/cyber-terms.md</file>"
     check "with the installation from a clone, a request carries the session text one time" clone once "The cyber-simple-english skill is installed."
     check "with the installation from a clone, a request lists the skill one time" clone once "<id>cyber-simple-english</id>"
+    # The install guide says that OpenCode uses the copy of the skills CLI before the copy in the plugin.
+    check "with the installation from a clone, the skill tool names the term table in the copy of the skills CLI" \
+      clone in_request tool "/.agents/skills/cyber-simple-english/references/cyber-terms.md</file>"
     check "with the installation from a clone, the lint finding reaches the model" \
       clone in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     # The fake model loads the skill with the skill tool before the write. The file check runs only after that.

@@ -183,7 +183,7 @@ Then add this URL to the `instructions` array of `opencode.json`. OpenCode then 
 }
 ```
 
-The text holds no rules. Without the skill, the agent gets no rules. If you add the plugin later, you can keep the two parts. OpenCode lists the skill one time, and the plugin does not add the text a second time.
+The text holds no rules. Without the skill, the agent gets no rules. If you add the plugin later, you can keep the `instructions` entry, because the plugin does not add the text a second time. The skills CLI puts a copy of the skill in `~/.agents/skills`. OpenCode uses that copy before the copy in the plugin. If no other agent reads that copy, remove it with `npx skills remove cyber-simple-english -g`.
 
 An older installation has a clone of this repository, and the `plugins` array holds the path of the `src/opencode` directory in the clone. That installation still works. To update it, run `git pull` in the clone. To change to the package, remove the path from the `plugins` array. Then run the `opencode plugin add` command above.
 

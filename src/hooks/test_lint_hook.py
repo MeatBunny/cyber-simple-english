@@ -51,9 +51,10 @@ def test_post_tool_use_names_the_cyber_terms_to_replace():
     assert "EDR" not in err, err  # a standard abbreviation needs no expansion
 
 def test_post_tool_use_ignores_clean_file_and_non_markdown():
-    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
-        f.write("Run the migration. Then restart the service.\n"); path = f.name
-    assert run({"hook_event_name": "PostToolUse", "tool_input": {"file_path": path}})[0] == 0
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "clean.md")
+        path.write_text("Run the migration. Then restart the service.\n", encoding="utf-8")
+        assert run({"hook_event_name": "PostToolUse", "tool_input": {"file_path": str(path)}})[0] == 0
     assert run({"hook_event_name": "PostToolUse", "tool_input": {"file_path": "/tmp/x.py"}})[0] == 0
 
 def test_post_tool_use_skips_the_claude_config_dir():

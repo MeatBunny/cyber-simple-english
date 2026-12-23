@@ -23,6 +23,18 @@ const {
 
 const SCRIPT = path.join(__dirname, 'cyber-simple-english-activate.js');
 const SKILL_DIR = path.resolve(__dirname, '..', '..', 'skills', 'cyber-simple-english');
+// Each test makes its directories below this one and removes them at its end. The hook after the last test fails if one stays.
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-test-'));
+function tempDir(t, prefix) {
+  const dir = fs.mkdtempSync(path.join(TMP, prefix));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  return dir;
+}
+test.after(() => {
+  const left = fs.readdirSync(TMP);
+  fs.rmSync(TMP, { recursive: true });
+  assert.deepEqual(left, []);
+});
 // The session text goes into each session of each project. Codex cuts hook output at about 2,500 tokens.
 const MAX_START_CHARS = 700;
 
@@ -35,7 +47,7 @@ test('skips an unreadable candidate and reads the next one', (t) => {
     t.skip('root can read mode 000 files');
     return;
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-read-'));
+  const dir = tempDir(t, 'cse-read-');
   const locked = path.join(dir, 'locked.md');
   const open = path.join(dir, 'open.md');
   fs.writeFileSync(locked, 'SECRET');
@@ -45,8 +57,8 @@ test('skips an unreadable candidate and reads the next one', (t) => {
   fs.chmodSync(locked, 0o644);
 });
 
-test('skips a directory candidate', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-dir-'));
+test('skips a directory candidate', (t) => {
+  const dir = tempDir(t, 'cse-dir-');
   const asDir = path.join(dir, 'system-prompt.md');
   fs.mkdirSync(asDir);
   const file = path.join(dir, 'real.md');
@@ -132,8 +144,8 @@ test('main() sends a table part as additionalContext when the skill loads', () =
   assert.ok(out.additionalContext.startsWith('CYBERSECURITY TERM TABLE, part 1 of'), out.additionalContext.slice(0, 80));
 });
 
-test('a skill load marks the session and removes the old marks', () => {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+test('a skill load marks the session and removes the old marks', (t) => {
+  const data = tempDir(t, 'cse-data-');
   const sessions = path.join(data, 'sessions');
   recordSession(data, { session_id: 'old' });
   const past = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
@@ -150,7 +162,7 @@ test('a skill load marks the session and removes the old marks', () => {
 });
 
 test('an old entry that the cleanup cannot remove does not stop the cleanup', (t) => {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const data = tempDir(t, 'cse-data-');
   const sessions = path.join(data, 'sessions');
   const past = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
   fs.mkdirSync(path.join(sessions, 'a-directory'), { recursive: true });
@@ -172,8 +184,8 @@ test('the file check and the reply check show no status message', () => {
   assert.deepEqual(checks.flatMap((entry) => entry.hooks.filter((h) => 'statusMessage' in h)), []);
 });
 
-test('main() marks the session only when the event loads this skill', () => {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+test('main() marks the session only when the event loads this skill', (t) => {
+  const data = tempDir(t, 'cse-data-');
   const load = (part, event) => runHook(['--cyber', part], { CLAUDE_PLUGIN_DATA: data, input: JSON.stringify(event) });
   const skill = { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'cyber-simple-english:cyber-simple-english' } };
   load('1', { ...skill, session_id: 'other-skill', tool_input: { skill: 'deploy' } });
@@ -185,8 +197,7 @@ test('main() marks the session only when the event loads this skill', () => {
 });
 
 test('a Codex shell command whose output shows SKILL.md of this skill marks the session', (t) => {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
-  t.after(() => fs.rmSync(data, { recursive: true }));
+  const data = tempDir(t, 'cse-data-');
   // Codex 0.180.0 gives the output of the command in tool_response, and the directory of the command in cwd.
   const bash = (command, session, cwd = data) => {
     const output = spawnSync('/bin/bash', ['-c', command], { cwd, encoding: 'utf8' });
@@ -228,8 +239,7 @@ test('a Codex shell command whose output shows SKILL.md of this skill marks the 
 });
 
 test('a Codex prompt that names this skill marks the session', (t) => {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
-  t.after(() => fs.rmSync(data, { recursive: true }));
+  const data = tempDir(t, 'cse-data-');
   const prompt = (text, session = 'none') => JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, turn_id: 't1', cwd: data, prompt: text });
   const named = (input) => runHook(['--skill-named'], { CLAUDE_PLUGIN_DATA: data, input });
   const none = ['', 'not json', '{}', '{"prompt": 7}', prompt('Write a note.'), prompt('Use cyber-simple-english for this note.'),
@@ -273,8 +283,7 @@ test('the hook commands of the Codex plugin stay quiet on a system with no node 
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
   const commands = Object.values(hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
   assert.equal(commands.length, 5);
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
-  t.after(() => fs.rmSync(home, { recursive: true }));
+  const home = tempDir(t, 'cse-home-');
   // Codex shows a hook that exits with another status as a failed hook, after each shell command or patch.
   const event = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 's1', tool_input: { command: 'ls' }, tool_response: '' });
   for (const command of commands) {
@@ -287,15 +296,15 @@ test('the hook commands of the Codex plugin stay quiet on a system with no node 
 });
 
 // The Gemini CLI extension as the release workflow builds it.
-function geminiExtension() {
-  const directory = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cse-gemini-')), 'extension');
+function geminiExtension(t) {
+  const directory = path.join(tempDir(t, 'cse-gemini-'), 'extension');
   const build = spawnSync('sh', [path.resolve(__dirname, '..', '..', 'tools', 'gemini-extension.sh'), directory], { encoding: 'utf8' });
   assert.equal(build.status, 0, build.stderr);
   return directory;
 }
 
-test('the Gemini CLI extension holds the skill and a short context file with no rule block', () => {
-  const directory = geminiExtension();
+test('the Gemini CLI extension holds the skill and a short context file with no rule block', (t) => {
+  const directory = geminiExtension(t);
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'gemini-extension.json'), 'utf8'));
   assert.deepEqual([manifest.name, manifest.contextFileName], ['cyber-simple-english', 'GEMINI.md']);
   const text = fs.readFileSync(path.join(directory, manifest.contextFileName), 'utf8');
@@ -329,10 +338,10 @@ function geminiHooks(directory, tool) {
   return hooks.AfterTool.filter((entry) => new RegExp(entry.matcher).test(tool)).flatMap((entry) => entry.hooks);
 }
 
-test('the Gemini CLI extension marks the session after activate_skill and checks a file after a write', () => {
-  const directory = geminiExtension();
+test('the Gemini CLI extension marks the session after activate_skill and checks a file after a write', (t) => {
+  const directory = geminiExtension(t);
   const files = filesOf(directory);
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const home = tempDir(t, 'cse-home-');
   const names = (tool) => geminiHooks(directory, tool).map((h) => h.name);
   assert.deepEqual(names('activate_skill'), ['cyber-simple-english-skill-load']);
   assert.deepEqual([names('write_file'), names('replace')], [['cyber-simple-english-file-check'], ['cyber-simple-english-file-check']]);
@@ -362,10 +371,10 @@ test('the Gemini CLI extension marks the session after activate_skill and checks
   }
 });
 
-test('the Gemini CLI extension checks the reply at the end of a turn', () => {
-  const directory = geminiExtension();
+test('the Gemini CLI extension checks the reply at the end of a turn', (t) => {
+  const directory = geminiExtension(t);
   const files = filesOf(directory);
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const home = tempDir(t, 'cse-home-');
   const hooks = JSON.parse(fs.readFileSync(path.join(directory, 'hooks', 'hooks.json'), 'utf8')).hooks;
   assert.deepEqual(hooks.AfterAgent.map((entry) => [entry.matcher, entry.hooks.map((h) => h.name)]), [[undefined, ['cyber-simple-english-reply-check']]]);
   const command = hooks.AfterAgent[0].hooks[0].command.replaceAll('${extensionPath}', directory);
@@ -394,7 +403,7 @@ test('Copilot CLI gets the session text as additionalContext, with the skill too
   assert.ok(!text.includes('Modals:') && !/[A-Z]{4,} [A-Z]{4,}/.test(text) && !text.includes('\n'), text);
 });
 
-test('a Copilot CLI skill call for this skill marks the session', () => {
+test('a Copilot CLI skill call for this skill marks the session', (t) => {
   const skill = (name, extra) => JSON.stringify({ sessionId: 's1', timestamp: 1704614400000, cwd: '/', toolName: 'skill', toolArgs: { skill: name }, toolResult: { resultType: 'success', textResultForLlm: 'ok' }, ...extra });
   assert.deepEqual(copilotSkill(skill('cyber-simple-english')), { session_id: 's1' });
   const inputs = ['', 'not json', '{}', '{"toolName": "skill"}', '{"toolName": "skill", "toolArgs": "text"}',
@@ -402,7 +411,7 @@ test('a Copilot CLI skill call for this skill marks the session', () => {
   for (const input of inputs) {
     assert.equal(copilotSkill(input), null, input);
   }
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const data = tempDir(t, 'cse-data-');
   const load = (input) => runHook(['--copilot-skill'], { CLAUDE_PLUGIN_DATA: data, input });
   for (const input of [...inputs, skill('cyber-simple-english', { sessionId: '../escape' }), skill('cyber-simple-english', { sessionId: undefined })]) {
     const out = load(input);
@@ -413,7 +422,7 @@ test('a Copilot CLI skill call for this skill marks the session', () => {
   assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')), ['s1']);
 });
 
-test('the Copilot CLI plugin gives the session text, marks the session after the skill tool and checks a file after a write', () => {
+test('the Copilot CLI plugin gives the session text, marks the session after the skill tool and checks a file after a write', (t) => {
   const root = path.resolve(__dirname, '..', '..');
   const { hooks } = JSON.parse(fs.readFileSync(path.join(root, '.github', 'plugin', 'plugin.json'), 'utf8'));
   assert.deepEqual(Object.keys(hooks), ['sessionStart', 'postToolUse']);
@@ -421,7 +430,7 @@ test('the Copilot CLI plugin gives the session text, marks the session after the
   const after = (tool) => hooks.postToolUse.filter((hook) => new RegExp(`^(?:${hook.matcher})$`).test(tool));
   assert.deepEqual(['skill', 'create', 'edit', 'apply_patch', 'view', 'bash', 'skill_edit'].map((tool) => after(tool).length), [1, 1, 1, 1, 0, 0, 0]);
   assert.deepEqual([after('create'), after('edit')], [after('apply_patch'), after('apply_patch')]);
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const data = tempDir(t, 'cse-data-');
   // Copilot CLI runs the command in bash, with the path of the plugin and of its data directory in the environment.
   const run = (hook, event, env) => {
     const out = spawnSync('/bin/bash', ['-c', hook.bash], { input: JSON.stringify({ sessionId: 's1', cwd: data, ...event }), encoding: 'utf8', env: { PATH: process.env.PATH, COPILOT_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: data, ...env } });
@@ -446,7 +455,7 @@ test('the Copilot CLI plugin gives the session text, marks the session after the
   }
 });
 
-test('an Antigravity read of SKILL.md of this skill marks the session', () => {
+test('an Antigravity read of SKILL.md of this skill marks the session', (t) => {
   const skill = '/home/u/.gemini/config/plugins/cyber-simple-english/skills/cyber-simple-english/SKILL.md';
   const read = (file, extra) => JSON.stringify({ hookEventName: 'PostToolUse', conversationId: 's1', rootConversationId: 's1', cwd: '/', toolCall: { id: 'c1', name: 'read_file', args: { Path: file } }, result: 'Showing lines 1-99 of 99', error: '', ...extra });
   assert.deepEqual(antigravitySkill(read(skill)), { session_id: 's1' });
@@ -461,7 +470,7 @@ test('an Antigravity read of SKILL.md of this skill marks the session', () => {
   for (const input of inputs) {
     assert.equal(antigravitySkill(input), null, input);
   }
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const data = tempDir(t, 'cse-data-');
   const load = (input) => runHook(['--antigravity-skill'], { CLAUDE_PLUGIN_DATA: data, input });
   for (const input of [...inputs, read(skill, { rootConversationId: '../escape' }), read(skill, { conversationId: undefined, rootConversationId: undefined })]) {
     const out = load(input);
@@ -472,7 +481,7 @@ test('an Antigravity read of SKILL.md of this skill marks the session', () => {
   assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')), ['s1']);
 });
 
-test('the Antigravity plugin marks the session after a read of the skill and checks a file after a write', () => {
+test('the Antigravity plugin marks the session after a read of the skill and checks a file after a write', (t) => {
   const root = path.resolve(__dirname, '..', '..');
   const groups = JSON.parse(fs.readFileSync(path.join(root, 'hooks.json'), 'utf8'));
   assert.deepEqual(Object.keys(groups), ['cyber-simple-english']);
@@ -481,7 +490,7 @@ test('the Antigravity plugin marks the session after a read of the skill and che
   const after = (tool) => hooks.PostToolUse.filter((entry) => new RegExp(entry.matcher).test(tool)).flatMap((entry) => entry.hooks);
   assert.deepEqual(['read_file', 'write_file', 'edit_file', 'run_command', 'read_resource', 'mcp_fs_write_file'].map((tool) => after(tool).length), [1, 1, 1, 0, 0, 0]);
   assert.deepEqual(after('write_file'), after('edit_file'));
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const home = tempDir(t, 'cse-home-');
   const data = path.join(home, 'plugin_data');
   // Antigravity runs the command with sh in the directory of the plugin, with the data directory of the plugin in PLUGIN_DATA.
   const run = (tool, event, env) => {
@@ -550,12 +559,12 @@ test('the OpenCode plugin gives a write, an edit and a patch the form of a Claud
   assert.equal(skill(undefined), false);
 });
 
-test('the OpenCode plugin checks a Markdown file only in a session where the skill tool loaded the skill', async () => {
+test('the OpenCode plugin checks a Markdown file only in a session where the skill tool loaded the skill', async (t) => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);
   assert.equal(plugin.id, 'cyber-simple-english');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-'));
+  const home = tempDir(t, 'cse-home-');
+  const directory = tempDir(t, 'cse-');
   const file = path.join(directory, 'runbook.md');
   fs.writeFileSync(file, 'Then remediate the host.\n');
   const hooks = {};
@@ -636,10 +645,10 @@ test('the OpenCode plugin checks a Markdown file only in a session where the ski
 
 test('the OpenCode plugin gives the session of a subagent the mark and the checks of the session above it', async (t) => {
   const { default: plugin, topSession } = await import('../opencode/index.js');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-'));
+  const home = tempDir(t, 'cse-home-');
+  const directory = tempDir(t, 'cse-');
   const saved = process.env.HOME;
-  t.after(() => { process.env.HOME = saved; fs.rmSync(home, { recursive: true }); fs.rmSync(directory, { recursive: true }); });
+  t.after(() => { process.env.HOME = saved; });
   process.env.HOME = home;
   fs.writeFileSync(path.join(directory, 'runbook.md'), 'Then remediate the host.\n');
   // session.get() of OpenCode 2.6.7 gives the parent of a child session in parentID.
@@ -740,7 +749,7 @@ test('the OpenCode plugin registers the skill and adds the session text one time
   assert.deepEqual(await names({ tool: { hook: () => { throw new Error('no such API'); } } }), ['skill', 'context']);
 });
 
-test('the OpenCode plugin shows the message of the reply check in the terminal UI', async () => {
+test('the OpenCode plugin shows the message of the reply check in the terminal UI', async (t) => {
   const { default: plugin, finalReply } = await import('../opencode/tui.js');
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);
   // The messages of a session of OpenCode 2.6.7: the last one marks the end of the turn.
@@ -760,7 +769,7 @@ test('the OpenCode plugin shows the message of the reply check in the terminal U
   assert.equal(finalReply([...messages('Great question!'), next, { type: 'assistant', content: [{ type: 'tool', name: 'read' }] }]), '');
   assert.equal(finalReply([...messages('Great question!'), next, { type: 'assistant', content: [{ type: 'text', text: 'I stopped.' }] }]), 'I stopped.');
 
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const home = tempDir(t, 'cse-home-');
   const saved = { HOME: process.env.HOME, PATH: process.env.PATH };
   process.env.HOME = home;
   const toasts = [];
@@ -814,8 +823,8 @@ test('the OpenCode plugin shows the message of the reply check in the terminal U
   }
 });
 
-test('main() finds the skill under PLUGIN_ROOT (Codex)', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-hook-'));
+test('main() finds the skill under PLUGIN_ROOT (Codex)', (t) => {
+  const root = tempDir(t, 'cse-hook-');
   const dir = path.join(root, 'skills', 'cyber-simple-english');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), 'x');
@@ -824,14 +833,14 @@ test('main() finds the skill under PLUGIN_ROOT (Codex)', () => {
   assert.ok(r.stdout.includes(`it reads two files in ${dir}:`), r.stdout);
 });
 
-test('main() prints nothing for Codex when no candidate holds the skill', () => {
+test('main() prints nothing for Codex when no candidate holds the skill', (t) => {
   // Copy the script somewhere with no skills/ nearby, so the repository
   // layout cannot rescue it, then point the plugin root at an empty tree.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-main-'));
+  const dir = tempDir(t, 'cse-main-');
   const script = path.join(dir, 'a', 'b', 'hook.js');
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.copyFileSync(SCRIPT, script);
-  const r = spawnSync(process.execPath, [script], { env: { ...process.env, PLUGIN_ROOT: fs.mkdtempSync(path.join(os.tmpdir(), 'cse-hook-')), CLAUDE_PLUGIN_ROOT: '' }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [script], { env: { ...process.env, PLUGIN_ROOT: tempDir(t, 'cse-hook-'), CLAUDE_PLUGIN_ROOT: '' }, encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
 });

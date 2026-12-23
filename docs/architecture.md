@@ -63,6 +63,8 @@ Codex edits a file with `apply_patch`, and the hook input holds the patch. In a 
 - The hook finds the place of the added lines with the unchanged lines that the patch gives around them. If the file does not hold those lines in that form, the report covers the whole file.
 - The hook prints the report as `additionalContext` with exit status 0. Codex adds that text to the context of the model. In Codex, exit status 2 replaces the tool result, so the hook does not use it.
 - Codex cuts a hook message at about 2,500 tokens. The hook stops the report at 6,000 characters and says so in the last line.
+- If `node` or `python3` is missing, the hook command exits with status 0 and no output.
+- The hook command starts Python with `-B`, so Python writes no `__pycache__` directory in the copy of the plugin.
 - A shell command that writes a file with another tool, such as `printf`, starts no file check.
 
 Gemini CLI writes a file with `write_file` and edits a file with `replace`. The input of each tool has the keys of a Claude Code `Write` or `Edit`. Thus, in a session where the checks run, the report is the same as in Claude Code, with the same exclusions, limits, and last line.

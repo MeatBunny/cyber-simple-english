@@ -230,8 +230,8 @@ test('the Codex plugin marks the session after a shell command and checks a file
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
   // Codex names a shell command Bash and a file edit apply_patch in the hook input.
   const commands = (tool) => hooks.PostToolUse.filter((entry) => new RegExp(entry.matcher).test(tool)).flatMap((entry) => entry.hooks.map((h) => h.command));
-  assert.deepEqual(commands('Bash'), ['if [ -n "${PLUGIN_ROOT}" ]; then node "${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js" --skill-read; fi']);
-  assert.deepEqual(commands('apply_patch'), ['if [ -n "${PLUGIN_ROOT}" ]; then python3 "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi']);
+  assert.deepEqual(commands('Bash'), ['command -v node >/dev/null || exit 0; if [ -n "${PLUGIN_ROOT}" ]; then node "${PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js" --skill-read; fi']);
+  assert.deepEqual(commands('apply_patch'), ['command -v python3 >/dev/null || exit 0; if [ -n "${PLUGIN_ROOT}" ]; then python3 -B "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi']);
   assert.deepEqual(commands('mcp__fs__read'), []);
   // These hooks start in each session, also where the checks are off.
   assert.deepEqual(hooks.PostToolUse.flatMap((entry) => entry.hooks.filter((h) => 'statusMessage' in h)), []);
@@ -239,7 +239,24 @@ test('the Codex plugin marks the session after a shell command and checks a file
 
 test('the Codex plugin checks the reply at the end of a turn', () => {
   const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
-  assert.deepEqual(hooks.Stop, [{ hooks: [{ type: 'command', command: 'if [ -n "${PLUGIN_ROOT}" ]; then python3 "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi', timeout: 10 }] }]);
+  assert.deepEqual(hooks.Stop, [{ hooks: [{ type: 'command', command: 'command -v python3 >/dev/null || exit 0; if [ -n "${PLUGIN_ROOT}" ]; then python3 -B "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi', timeout: 10 }] }]);
+});
+
+test('the hook commands of the Codex plugin stay quiet on a system with no node or python3, and write no file in the plugin', (t) => {
+  const hooks = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '.codex-plugin', 'hooks.json'), 'utf8')).hooks;
+  const commands = Object.values(hooks).flat().flatMap((entry) => entry.hooks.map((h) => h.command));
+  assert.equal(commands.length, 4);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  t.after(() => fs.rmSync(home, { recursive: true }));
+  // Codex shows a hook that exits with another status as a failed hook, after each shell command or patch.
+  const event = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 's1', tool_input: { command: 'ls' }, tool_response: '' });
+  for (const command of commands) {
+    const env = { PATH: path.join(home, 'no-such-directory'), HOME: home, PLUGIN_ROOT: path.resolve(__dirname, '..', '..'), CLAUDE_PLUGIN_DATA: home };
+    const out = spawnSync('/bin/sh', ['-c', command], { input: event, encoding: 'utf8', env });
+    assert.deepEqual([out.status, out.stdout, out.stderr], [0, '', ''], command);
+    // Without -B, Python writes a __pycache__ directory in the copy of the plugin.
+    assert.equal(command.includes('python3 '), command.includes('python3 -B '), command);
+  }
 });
 
 // The Gemini CLI extension as the release workflow builds it.

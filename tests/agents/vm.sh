@@ -144,23 +144,27 @@ start() { # run-id agent
   vm_install "cse-$1-$2" "$DIR/runs/$1/$2.console.log" --disk "path=$DIR/cse-$1-$2.qcow2,cache=unsafe"
 }
 
-drop() { # name: destroys and undefines the VM if it exists
+drop() { # name: destroys and undefines the VM if it exists, then closes the SSH connection to it
   # grep -q would stop reading early, and virsh's broken pipe would fail the pipeline (pipefail).
-  v list --all --name | grep -x "$1" >/dev/null || return 0
-  [ "$(v domstate "$1")" = "shut off" ] || v destroy "$1" >/dev/null
-  v undefine "$1" >/dev/null
+  if v list --all --name | grep -x "$1" >/dev/null; then
+    [ "$(v domstate "$1")" = "shut off" ] || v destroy "$1" >/dev/null
+    v undefine "$1" >/dev/null
+  fi
+  # After the VM, so that no later call can open the connection again.
+  ! ssh -q -o ControlPath="$DIR/$1.ssh" -O check "$1" 2>/dev/null || ssh -q -o ControlPath="$DIR/$1.ssh" -O exit "$1"
 }
 
 ip_of() {
   v domifaddr "$1" | awk '/ipv4/ {sub("/.*", "", $4); print $4; exit}'
 }
 
+# Each call for one VM goes through one SSH connection, which drop() closes.
 guest() { # name command...: runs the command in the guest; stdin and stdout pass through
   local name=$1 ip
   shift
   ip=$(ip_of "$name")
   ssh -q -i "$DIR/id_ed25519" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-    -o ConnectTimeout=10 "tester@$ip" "$@"
+    -o ConnectTimeout=10 -o ControlMaster=auto -o ControlPath="$DIR/$name.ssh" -o ControlPersist=60 "tester@$ip" "$@"
 }
 
 wait_ssh() { # name
@@ -183,7 +187,7 @@ clean() { # run-id: destroys this run's VMs and deletes their overlays, keeps th
     wait "$pid" || failed=1
   done
   [ "$failed" = 0 ] || return 1
-  rm -f "$DIR/cse-$1-"*.qcow2
+  rm -f "$DIR/cse-$1-"*.qcow2 "$DIR/cse-$1-"*.ssh
   v pool-refresh cse >/dev/null
   if v list --all --name | grep "^cse-$1-"; then
     echo "these VMs are left after the cleanup" >&2
@@ -205,7 +209,12 @@ root=$(cd "$here/../.." && pwd)
 . "$here/local.sh"
 : "${HOST:?set HOST in tests/agents/local.sh}"
 self=$(cat "$0")
-remote() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" "bash -c $(printf %q "$self") vm.sh --host $(printf '%q ' "$@")"; }
+# Each call to the host goes through one SSH connection. sshd allows 10 sessions on it, and ssh opens a new connection for one more.
+ctl=$(mktemp -d /tmp/cse-ssh.XXXXXX)
+remote() {
+  ssh -o BatchMode=yes -o ConnectTimeout=15 -o ControlMaster=auto -o ControlPath="$ctl/s" -o ControlPersist=60 \
+    "$HOST" "bash -c $(printf %q "$self") vm.sh --host $(printf '%q ' "$@")"
+}
 
 [ $# -gt 0 ] || set -- claude opencode codex gemini copilot goose agy
 run_id=$(date +%Y%m%d-%H%M%S)
@@ -215,7 +224,15 @@ echo "run $run_id: $*, results in $out"
 
 building=0 finished=0
 trap 'exit 2' INT TERM HUP
-trap 'status=$?; [ $finished = 1 ] || status=2; { [ $building = 0 ] || remote drop cse-golden; } && remote clean "$run_id" || status=2; exit $status' EXIT
+finish() { # at exit: cleans up on the host, then closes the SSH connection
+  local status=$?
+  [ "$finished" = 1 ] || status=2
+  { [ "$building" = 0 ] || remote drop cse-golden; } && remote clean "$run_id" || status=2
+  ! ssh -q -o ControlPath="$ctl/s" -O check "$HOST" 2>/dev/null || ssh -q -o ControlPath="$ctl/s" -O exit "$HOST" || status=2
+  rm -rf "$ctl"
+  exit "$status"
+}
+trap finish EXIT
 
 remote busy $#
 remote net

@@ -48,7 +48,7 @@ For changes to a benchmark runner in `evals/`, also run `python3 -m unittest dis
 
 ## Test the agent integrations
 
-The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. Gemini CLI gets the extension that `tools/gemini-extension.sh` builds, as in a release. Its test runs the prompt two times. The first session has `CYBER_SIMPLE_ENGLISH_CHECKS=off`, to show that the variable reaches the hooks of the extension. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
+The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. Gemini CLI gets the extension that `tools/gemini-extension.sh` builds, as in a release. Its test first runs the prompt in a session that has `CYBER_SIMPLE_ENGLISH_CHECKS=off`, to show that the variable reaches the hooks of the extension. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
 
 Run the tests in VMs on a libvirt host. For the final push, or if that host is busy, use the [agents workflow](.github/workflows/agents.yml) on GitHub-hosted runners instead. The workflow runs on a pull request, on a push to `main`, and on request.
 
@@ -62,7 +62,7 @@ If the `cse-test` network or the golden Ubuntu 24.04 image in `/var/lib/libvirt/
 
 The results are in `scratch/agent-tests/<run id>/<agent>/`. The file `assertions.txt` has one PASS or FAIL line for each check. The folder also holds the agent version, the request log of the fake model, and the agent output.
 
-In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, nftables, and bzip2, run `sudo tests/agents/run.sh claude` from a copy of the repository. Give one agent name. The results are then in `/var/tmp/cse-results/`. The Codex test also needs tmux, because only the terminal UI of Codex shows the message of the reply check. If tmux is missing, the script installs it with `apt-get`.
+In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, nftables, and bzip2, run `sudo tests/agents/run.sh claude` from a copy of the repository. Give one agent name. The results are then in `/var/tmp/cse-results/`. The Codex and Gemini CLI tests also need tmux, because they read the message of the reply check on the screen of the terminal UI. If tmux is missing, the script installs it with `apt-get`.
 
 ## Release process
 

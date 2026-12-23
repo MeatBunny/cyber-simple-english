@@ -25,6 +25,19 @@
           }
         ]
       }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "cyber-simple-english-reply-check",
+            "description": "Shows the user a message when the reply does not follow the reply rules.",
+            "command": "command -v python3 >/dev/null || exit 0; CLAUDE_PLUGIN_DATA=\"$HOME/.local/state/cyber-simple-english\" python3 -B \"${extensionPath}/src/hooks/lint_hook.py\"",
+            "timeout": 10000
+          }
+        ]
+      }
     ]
   }
 }

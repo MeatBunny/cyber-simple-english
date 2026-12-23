@@ -585,6 +585,23 @@ def test_the_gemini_extension_holds_each_file_that_its_hooks_read():
         text = context((r.returncode, r.stdout, r.stderr), "AfterTool")
     assert "line 1, slop_word: tapestry" in text and "cyber term: remediate" in text, text
 
+def test_the_gemini_reply_check_warns_the_user_and_does_not_retry_the_turn():
+    """In Gemini CLI, a "decision" field or exit status 2 on AfterAgent starts a retry turn. A systemMessage is a message to the user."""
+    after = {"hook_event_name": "AfterAgent", "session_id": "s1", "prompt": "Write a note.", "stop_hook_active": False,
+             "prompt_response": "Great question! I wrote out.md. I hope this helps!"}
+    with tempfile.TemporaryDirectory() as data:
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        assert run(after, env=env) == (0, "", "")
+        load_gemini_skill(data, "cyber-simple-english")
+        code, out, err = run(after, env=env)
+        assert code == 0 and err == "" and list(json.loads(out)) == ["systemMessage"], (code, out, err)
+        claude = run({"hook_event_name": "Stop", "session_id": "s1", "last_assistant_message": after["prompt_response"]}, env=env)
+        assert out == claude[1] and "1 slop word(s), a filler opener, a filler closer." in out, (out, claude)
+        assert run({**after, "prompt_response": None}, env=env) == (0, "", "")
+        assert run({**after, "prompt_response": "I wrote out.md."}, env=env) == (0, "", "")
+        assert run(after, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": "off"}) == (0, "", "")
+        assert "systemMessage" in run({**after, "session_id": "s2"}, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": "on"})[1]
+
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)
     assert r.returncode == 0

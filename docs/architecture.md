@@ -36,7 +36,7 @@ No installation loads the rule block on its own. The rule block is in [the stand
 
 ## When the checks run
 
-In Claude Code, Codex, and Gemini CLI, the checks are off at session start. Gemini CLI has the file check only. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+In Claude Code, Codex, and Gemini CLI, the file check and the reply check are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
 
 - In Claude Code, the first `--cyber` command of the Node script makes the file.
 - Codex has no Skill tool. The agent reads `SKILL.md` with a shell command, and that read loads the skill. After each shell command, a `PostToolUse` hook runs the Node script with `--skill-read`. If the command names `SKILL.md` of this skill, the script makes the file. Codex gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
@@ -74,4 +74,8 @@ OpenCode passes the file path for `write` and `edit` and appends findings to the
 
 ## Trace a reply
 
-In a session where the checks run, the `Stop` hook of Claude Code or Codex reads the final assistant message. If it finds a problem such as a filler opening, it returns a `systemMessage`, which the agent shows to the user. It exits with status 0 so the reply check cannot force a retry. The terminal UI of Codex shows the message as a hook warning. `codex exec` prints no hook message. The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.
+In a session where the checks run, the `Stop` hook of Claude Code or Codex reads the final assistant message. If it finds a problem such as a filler opening, it returns a `systemMessage`, which the agent shows to the user. It exits with status 0 so the reply check cannot force a retry. The terminal UI of Codex shows the message as a hook warning. `codex exec` prints no hook message.
+
+Gemini CLI has no `Stop` event. Its `AfterAgent` hook reads the final text of the turn and returns the same `systemMessage`. In Gemini CLI, a `decision` field or exit status 2 starts a retry turn, so the hook uses neither. The terminal UI of Gemini CLI shows the message. `gemini -p` prints the message to standard error, after the words "Hook system message".
+
+The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.

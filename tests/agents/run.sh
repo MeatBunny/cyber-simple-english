@@ -3,9 +3,9 @@
 # Agents: claude, opencode, codex, gemini, copilot, goose, agy.
 # It installs the real agent CLI and this tree for a new user, points the agent at
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
-# headless prompt, and checks what reached the fake. For Codex, it runs the prompt a
-# second time in the terminal UI. For Gemini CLI, it first runs the prompt with the
-# checks off. Never run it on a workstation.
+# headless prompt, and checks what reached the fake. For Codex and Gemini CLI, it runs
+# the prompt one more time in the terminal UI. For Gemini CLI, it first runs the prompt
+# with the checks off. Never run it on a workstation.
 # Exit status: 0 every check passed, 1 a check failed, 2 the run broke.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
@@ -121,6 +121,15 @@ gemini_mark() {
 # Runs a check on the requests of the Gemini CLI session that had the checks off.
 off() { local log=$results/off/requests.jsonl; "$@"; }
 
+# codex exec prints no hook message, and gemini -p prints it only to standard error. The terminal UI
+# shows the message of the reply check, so one more session runs there, in tmux. This is its command,
+# without the prompt.
+case $agent in
+  codex) tui="CODEX_HOME=$home/.codex FAKE_API_KEY=dummy codex --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust" ;;
+  gemini) tui="GOOGLE_GEMINI_BASE_URL=$url GEMINI_API_KEY=dummy gemini --yolo --skip-trust -m fake-model -i" ;;
+  *) tui= ;;
+esac
+
 # Install the agent and this tree while the user can still reach the network.
 case $agent in
   claude)
@@ -182,8 +191,6 @@ enabled = false
 EOF
     as_user CODEX_HOME="$home/.codex" codex plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
     as_user CODEX_HOME="$home/.codex" codex plugin add cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
-    # The terminal for the second Codex session, which shows the message of the Stop hook.
-    command -v tmux >/dev/null || { apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y tmux; } >>"$results/install.txt" 2>&1
     ;;
   gemini)
     npm_install @google/gemini-cli >"$results/install.txt" 2>&1
@@ -229,6 +236,8 @@ EOF
     ;;
   *) echo "unknown agent: $agent" >&2; exit 2 ;;
 esac
+# The terminal for the session in the terminal UI.
+[ -z "$tui" ] || command -v tmux >/dev/null || { apt-get -o DPkg::Lock::Timeout=600 update && apt-get -o DPkg::Lock::Timeout=600 install -y tmux; } >>"$results/install.txt" 2>&1
 find "$home" -path "$home/.npm" -prune -o -path "$home/.local/lib" -prune -o -print >"$results/home-files.txt"
 
 python3 "$tree/tests/agents/fake_model.py" --port "$port" --log "$log" --workdir "$work" &
@@ -299,11 +308,9 @@ case $agent in
 esac </dev/null >"$results/output.jsonl" 2>"$results/stderr.txt"
 echo $? >"$results/exit-code.txt"
 set -e
-# codex exec prints no hook message. The terminal UI of Codex shows the message of the Stop hook,
-# so a second session runs there, in tmux. screen.txt holds what the user sees.
-if [ "$agent" = codex ]; then
-  as_user CODEX_HOME="$home/.codex" FAKE_API_KEY=dummy tmux new-session -d -s cse -x 200 -y 50 -c "$work" \
-    "codex --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust $(printf %q "$prompt")" \; \
+# The session in the terminal UI. screen.txt holds what the user sees.
+if [ -n "$tui" ]; then
+  as_user tmux new-session -d -s cse -x 200 -y 50 -c "$work" "env $tui $(printf %q "$prompt")" \; \
     set-option -t cse remain-on-exit on
   for _ in $(seq 60); do
     sleep 2
@@ -373,6 +380,11 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "with CYBER_SIMPLE_ENGLISH_CHECKS=off, the agent wrote out.md in a session that has a mark" \
       test -s "$results/off/out.md" -a -f "$(gemini_mark "$results/off/output.json")"
     check "with CYBER_SIMPLE_ENGLISH_CHECKS=off, no request carries a finding" off not in_request any "cyber-simple-english: out.md has"
+    check "the message of the reply check is on the screen of the terminal UI" has "cyber-simple-english reply check: " "$results/screen.txt"
+    check "gemini -p prints the message of the reply check to standard error" \
+      has "Hook system message: cyber-simple-english reply check: " "$results/stderr.txt"
+    # A retry turn sends the reason of the hook to the model as a new prompt.
+    check "the reply check starts no retry turn" not in_request any "cyber-simple-english reply check"
     ;;
   copilot|goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"

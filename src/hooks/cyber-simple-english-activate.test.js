@@ -293,6 +293,27 @@ test('the Gemini CLI extension marks the session after activate_skill and checks
   }
 });
 
+test('the Gemini CLI extension checks the reply at the end of a turn', () => {
+  const directory = geminiExtension();
+  const files = filesOf(directory);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-home-'));
+  const hooks = JSON.parse(fs.readFileSync(path.join(directory, 'hooks', 'hooks.json'), 'utf8')).hooks;
+  assert.deepEqual(hooks.AfterAgent.map((entry) => [entry.matcher, entry.hooks.map((h) => h.name)]), [[undefined, ['cyber-simple-english-reply-check']]]);
+  const command = hooks.AfterAgent[0].hooks[0].command.replaceAll('${extensionPath}', directory);
+  const event = { hook_event_name: 'AfterAgent', session_id: 's1', prompt: 'Write a note.', prompt_response: 'Great question! I wrote out.md.', stop_hook_active: false };
+  const run = (env) => {
+    const out = spawnSync('/bin/sh', ['-c', command], { input: JSON.stringify(event), encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, ...env } });
+    return [out.status, out.stdout, out.stderr];
+  };
+  assert.deepEqual(run(), [0, '', '']);
+  fs.mkdirSync(path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.local', 'state', 'cyber-simple-english', 'sessions', 's1'), '');
+  const [status, stdout, stderr] = run();
+  assert.deepEqual([status, stderr, Object.keys(JSON.parse(stdout))], [0, '', ['systemMessage']]);
+  assert.deepEqual(filesOf(directory), files);
+  assert.deepEqual(run({ PATH: path.join(home, 'no-such-directory') }), [0, '', '']);
+});
+
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);

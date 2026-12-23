@@ -45,6 +45,9 @@ hook commands set CLAUDE_PLUGIN_DATA to a directory in the home directory of the
 Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
 filler), and return a systemMessage only when the reply breaks it. Always exit 0, so the session never loops.
+
+AfterAgent in Gemini CLI: the same check on `prompt_response`. A "decision" field or exit
+status 2 starts a retry turn there, so the hook prints only the systemMessage.
 """
 import bisect
 import fnmatch
@@ -305,7 +308,8 @@ def context(event, lines):
 
 
 def stop(event):
-    reply = event.get("last_assistant_message") or ""
+    # Gemini CLI gives the reply as prompt_response.
+    reply = event.get("last_assistant_message") or event.get("prompt_response") or ""
     problems = []
     lint = load_linter()
     if lint is not None:
@@ -338,7 +342,7 @@ def main():
         name = event.get("hook_event_name", "")
         if name in ("PostToolUse", "AfterTool"):
             return post_tool_use(event)
-        if name == "Stop":
+        if name in ("Stop", "AfterAgent"):
             return stop(event)
     except Exception:  # noqa: BLE001  advisory hook: a crash must never block or loop the session
         return 0

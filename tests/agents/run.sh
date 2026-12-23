@@ -86,7 +86,8 @@ EOF
 
 # in_request WHERE TEXT...: true when one request carries every text. WHERE is "any" (the
 # whole body), "system" (the system prompt in any protocol, or a system or developer
-# message, where Claude Code puts hook context) or a role (only messages with that role).
+# message, where Claude Code puts hook context) or a role (only messages with that role,
+# and for Gemini the contents with that role).
 in_request() {
   python3 - "$log" "$@" <<'EOF'
 import json, sys
@@ -97,7 +98,7 @@ for line in open(log, encoding="utf-8"):
         continue
     hay = body
     if where != "any":
-        msgs = (body.get("messages") or []) + (body["input"] if isinstance(body.get("input"), list) else [])
+        msgs = (body.get("messages") or []) + (body["input"] if isinstance(body.get("input"), list) else []) + (body.get("contents") or [])
         roles = ("system", "developer") if where == "system" else (where,)
         hay = [m for m in msgs if isinstance(m, dict) and m.get("role") in roles]
         if where == "system":
@@ -176,8 +177,11 @@ EOF
   gemini)
     npm_install @google/gemini-cli >"$results/install.txt" 2>&1
     as_user gemini --version >"$results/version.txt"
-    as_user gemini --help >"$results/help.txt" 2>&1
-    skills_add gemini-cli >>"$results/install.txt" 2>&1
+    { as_user gemini --help; as_user gemini extensions install --help; } >"$results/help.txt" 2>&1
+    # The extension as the release workflow builds it. It holds the skill, so the skills installer does not run.
+    as_user "$tree/tools/gemini-extension.sh" "$home/gemini-extension" >>"$results/install.txt" 2>&1
+    # Gemini CLI asks if it can trust a local source, and --consent does not answer that question.
+    echo y | as_user gemini extensions install "$home/gemini-extension" --consent >>"$results/install.txt" 2>&1
     put .gemini/settings.json <<EOF
 {
   "security": {"auth": {"selectedType": "gemini-api-key"}},
@@ -327,7 +331,17 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
       in_request developer "- cyber-simple-english:cyber-simple-english: (file: " "/skills/cyber-simple-english/SKILL.md)"
     check "the Stop hook message is on the screen of the terminal UI" has "cyber-simple-english reply check" "$results/screen.txt"
     ;;
-  gemini|copilot|goose)
+  gemini)
+    # Gemini CLI puts the context file of an extension in the first user message of the session.
+    check "the text of the context file reaches the model as extension context" \
+      in_request user "<extension_context>" "/.gemini/extensions/cyber-simple-english/GEMINI.md ---" \
+      "The cyber-simple-english skill is installed." "it loads the skill with the activate_skill tool."
+    check "no request carries the rule block" not in_request any "$rule_block"
+    # Gemini CLI lists a skill by its name, its description and the path of its SKILL.md.
+    check "the skill of the extension is listed in the system prompt" \
+      in_request system "$skill_desc" "/.gemini/extensions/cyber-simple-english/skills/cyber-simple-english/SKILL.md"
+    ;;
+  copilot|goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"
     ;;
   agy)

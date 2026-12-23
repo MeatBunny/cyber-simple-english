@@ -8,9 +8,9 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 |---|---|---|---|---|---|
 | [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | After skill load | After skill load |
 | [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | After skill load | After skill load |
-| [Gemini CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
-| [GitHub Copilot CLI](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
-| [Goose](#gemini-cli-github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
+| [Gemini CLI](#gemini-cli) | Included | Short text from a context file | Skill reference | No | No |
+| [GitHub Copilot CLI](#github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
+| [Goose](#github-copilot-cli-goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | Optional | No |
 | [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | No | No |
 
@@ -69,7 +69,26 @@ Codex does not run a hook until you trust it. Start Codex one time in interactiv
 
 Start a new session. Check the hook status in `/hooks` and run the rewrite below. To verify the file check, ask the agent to read the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported.
 
-## Gemini CLI, GitHub Copilot CLI, Goose
+## Gemini CLI
+
+Run this command in a terminal on Linux or macOS.
+
+```
+gemini extensions install https://github.com/MeatBunny/cyber-simple-english
+```
+
+Gemini CLI shows what the extension adds and asks for your consent. The extension includes these components.
+
+- The skill
+- A context file that tells each session that the skill is installed. The agent loads the skill with the `activate_skill` tool for security text, and the rules load with the skill.
+
+Gemini CLI gets the extension from the latest [release](https://github.com/MeatBunny/cyber-simple-english/releases). It uses the file `linux.cyber-simple-english.tar.gz` or `darwin.cyber-simple-english.tar.gz`. The repository root is not an extension. A release has no file for Windows. On Windows, install the skill with the [skills CLI](#github-copilot-cli-goose).
+
+The skills CLI puts a copy of the skill in `~/.agents/skills`. Gemini CLI uses that copy before the copy in the extension. If no other agent reads that copy, remove it with `npx skills remove cyber-simple-english -g`.
+
+Start a new session. Check `/extensions list` and `/skills list` for `cyber-simple-english`, then request the rewrite below. This integration has no file or reply check.
+
+## GitHub Copilot CLI, Goose
 
 Install Node.js 22.20 or later with `npx`. Run the installer.
 

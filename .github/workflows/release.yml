@@ -1,7 +1,8 @@
 name: release
 # A pushed version tag (v1.2.3) creates the GitHub release. The notes are the
 # CHANGELOG entry of that version. The attached zip holds only the skill folder,
-# for a manual install.
+# for a manual install. The two tar.gz files hold the Gemini CLI extension. Gemini
+# CLI installs the file whose name starts with the platform of the user.
 on:
   push:
     tags: ['v*']
@@ -19,6 +20,11 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           zip="cyber-simple-english-skill-$version.zip"
           git archive --format=zip -o "$zip" --prefix=cyber-simple-english/ "HEAD:skills/cyber-simple-english"
+          tools/gemini-extension.sh gemini-extension
+          for platform in linux darwin; do
+            tar -czf "$platform.cyber-simple-english.tar.gz" -C gemini-extension .
+          done
           awk -v v="$version" '/^## /{on = index($0, "## " v ",") == 1; next} on' CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "Cyber Simple English $version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" "$zip" linux.cyber-simple-english.tar.gz darwin.cyber-simple-english.tar.gz \
+            --verify-tag --title "Cyber Simple English $version" --notes-file notes.md

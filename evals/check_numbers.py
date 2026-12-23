@@ -10,10 +10,11 @@ Checks:
   same text, and SKILL.md carries the same reply rules.
 - The session text: rules/AGENTS.md, which Antigravity and OpenCode load in each session, starts
   with the sentences that the hook script sends to Claude Code and Codex. It holds no rule block.
+  The context file of the Gemini CLI extension, .gemini-extension/GEMINI.md, starts with them too.
 - rules/cyber-terms.md is a copy of the term table in the skill, after its frontmatter.
   The frontmatter `trigger: model_decision` makes Antigravity load the rule only for a task
   that matches its description. Without a valid trigger, Antigravity drops the rule.
-- The version string in SKILL.md and the four manifests.
+- The version string in SKILL.md and the five manifests.
 
 The project publishes no benchmark numbers yet. When it does, add the check of
 each published number against its raw files here.
@@ -61,21 +62,22 @@ def sync():
 def session_text():
     hook = HOOK.read_text(encoding="utf-8")
     about = re.search(r"const ABOUT = '([^']+)'", hook).group(1)
-    text = (ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
-    if not text.startswith(f"{about} {BEFORE}"):
-        problems.append("rules/AGENTS.md (the session text of Antigravity and OpenCode) does not start with ABOUT in "
-                        f"src/hooks/cyber-simple-english-activate.js and then {BEFORE!r}")
+    for name, agents in (("rules/AGENTS.md", "Antigravity and OpenCode"), (".gemini-extension/GEMINI.md", "Gemini CLI")):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        if not text.startswith(f"{about} {BEFORE}"):
+            problems.append(f"{name} (the session text of {agents}) does not start with ABOUT in "
+                            f"src/hooks/cyber-simple-english-activate.js and then {BEFORE!r}")
+        if len(text) > MAX_START_CHARS:
+            problems.append(f"{name} has {len(text)} characters. It loads in each session, so the limit is {MAX_START_CHARS}.")
     if hook.count(f"${{ABOUT}} {BEFORE}") != 2:
         problems.append(f"the Claude Code text and the Codex text in the hook script do not both go on with {BEFORE!r}")
-    if len(text) > MAX_START_CHARS:
-        problems.append(f"rules/AGENTS.md has {len(text)} characters. It loads in each session, so the limit is {MAX_START_CHARS}.")
 
 
 def versions():
     v = {}
     v["SKILL.md"] = re.search(r'version: "([^"]+)"', (ROOT / "skills/cyber-simple-english/SKILL.md").read_text()).group(1)
     for f in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
-              ".antigravity-plugin/plugin.json"):
+              ".antigravity-plugin/plugin.json", ".gemini-extension/gemini-extension.json"):
         v[f] = re.search(r'"version":\s*"([^"]+)"', (ROOT / f).read_text()).group(1)
     if len(set(v.values())) != 1:
         problems.append(f"version strings differ: {v}")

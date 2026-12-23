@@ -216,6 +216,28 @@ test('the Codex plugin checks the reply at the end of a turn', () => {
   assert.deepEqual(hooks.Stop, [{ hooks: [{ type: 'command', command: 'if [ -n "${PLUGIN_ROOT}" ]; then python3 "${PLUGIN_ROOT}/src/hooks/lint_hook.py"; fi', timeout: 10 }] }]);
 });
 
+// The Gemini CLI extension as the release workflow builds it.
+function geminiExtension() {
+  const directory = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cse-gemini-')), 'extension');
+  const build = spawnSync('sh', [path.resolve(__dirname, '..', '..', 'tools', 'gemini-extension.sh'), directory], { encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  return directory;
+}
+
+test('the Gemini CLI extension holds the skill and a short context file with no rule block', () => {
+  const directory = geminiExtension();
+  const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'gemini-extension.json'), 'utf8'));
+  assert.deepEqual([manifest.name, manifest.contextFileName], ['cyber-simple-english', 'GEMINI.md']);
+  const text = fs.readFileSync(path.join(directory, manifest.contextFileName), 'utf8');
+  assert.ok(text.length <= MAX_START_CHARS && text.startsWith('The cyber-simple-english skill is installed.'), text);
+  assert.ok(text.endsWith(' it loads the skill with the activate_skill tool.\n'), text);
+  assert.ok(!text.includes('Modals:') && !/[A-Z]{4,} [A-Z]{4,}/.test(text), text);
+  // Gemini CLI lists each skill in the skills directory of an extension.
+  const skill = path.join('skills', 'cyber-simple-english');
+  assert.equal(fs.readFileSync(path.join(directory, skill, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(SKILL_DIR, 'SKILL.md'), 'utf8'));
+  assert.ok(fs.existsSync(path.join(directory, skill, 'references', 'cyber-terms.md')));
+});
+
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);

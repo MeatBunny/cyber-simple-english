@@ -1,0 +1,1 @@
+The cyber-simple-english skill is installed. It holds the writing rules for cybersecurity documentation and training material, and for the chat replies in that work. The rules do not apply to other work unless the user asks for this style. Before the agent writes, rewrites, or checks security text, it loads the skill with the activate_skill tool.

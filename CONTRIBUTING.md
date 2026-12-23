@@ -24,10 +24,10 @@ For a new row in the term table, record these items in the pull request:
 | Change | Files to keep together |
 |---|---|
 | Rule block | [System prompt](prompts/system-prompt.md), [output style](output-styles/cyber-simple-english.md). |
-| Session text | The `ABOUT` sentences in the [hook script](src/hooks/cyber-simple-english-activate.js) and the [text for Antigravity and OpenCode](rules/AGENTS.md). Each text ends with the way that its agent loads the skill. |
+| Session text | The `ABOUT` sentences in the [hook script](src/hooks/cyber-simple-english-activate.js), the [text for Antigravity and OpenCode](rules/AGENTS.md), and the [context file for Gemini CLI](.gemini-extension/GEMINI.md). Each text ends with the way that its agent loads the skill. |
 | Reply rules | Update the rule block and the reply section of [SKILL.md](skills/cyber-simple-english/SKILL.md). |
 | Term table | Copy the [skill reference](skills/cyber-simple-english/references/cyber-terms.md) into [the conditional rule](rules/cyber-terms.md). Keep its front matter. |
-| Version | Update the skill, [Claude plugin](.claude-plugin/plugin.json), [Claude marketplace](.claude-plugin/marketplace.json), [Codex plugin](.codex-plugin/plugin.json), and [Antigravity plugin](.antigravity-plugin/plugin.json). |
+| Version | Update the skill, [Claude plugin](.claude-plugin/plugin.json), [Claude marketplace](.claude-plugin/marketplace.json), [Codex plugin](.codex-plugin/plugin.json), [Antigravity plugin](.antigravity-plugin/plugin.json), and [Gemini CLI extension](.gemini-extension/gemini-extension.json). |
 
 ## Check a change
 
@@ -48,7 +48,7 @@ For changes to a benchmark runner in `evals/`, also run `python3 -m unittest dis
 
 ## Test the agent integrations
 
-The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
+The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. Gemini CLI gets the extension that `tools/gemini-extension.sh` builds, as in a release. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
 
 Run the tests in VMs on a libvirt host. For the final push, or if that host is busy, use the [agents workflow](.github/workflows/agents.yml) on GitHub-hosted runners instead. The workflow runs on a pull request, on a push to `main`, and on request.
 
@@ -68,7 +68,9 @@ In another throwaway Linux machine with Node.js 22.20 or later, Python 3, curl, 
 
 A tag push that matches `v*` starts the [release workflow](.github/workflows/release.yml). For example, tag `v1.2.0` selects the section that starts with `## 1.2.0,` in the [changelog](CHANGELOG.md). An empty notes file stops the release.
 
-The workflow publishes the notes and a ZIP archive of the skill directory. The archive excludes the plugin hooks. To inspect a local archive without publishing a release, run these commands in a Bash shell with Git and Python 3.
+The workflow publishes the notes and a ZIP archive of the skill directory. The archive excludes the plugin hooks. The workflow also publishes the Gemini CLI extension in two files with the same content, `linux.cyber-simple-english.tar.gz` and `darwin.cyber-simple-english.tar.gz`. Gemini CLI selects the file whose name starts with the platform of the user. The files of the extension root are in `.gemini-extension/`. To build the extension in a new directory, run `tools/gemini-extension.sh DIRECTORY`. To install that build, run `gemini extensions install DIRECTORY`.
+
+To inspect a local archive without publishing a release, run these commands in a Bash shell with Git and Python 3.
 
 ```sh
 work=$(mktemp -d)

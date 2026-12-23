@@ -442,8 +442,10 @@ def test_a_codex_report_stays_below_the_limit_of_a_hook_message():
     assert text.endswith("\nThe report stops here, because it is too long for one hook message."), text[-200:]
 
 def load_codex_skill(data, command, session="s1"):
-    """Run the activation script as Codex does after a shell command."""
-    event = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": session, "tool_input": {"command": command}}
+    """Run the activation script as Codex does after a shell command. tool_response holds the output of the command."""
+    output = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=HERE.parent.parent)
+    event = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": session, "tool_input": {"command": command},
+             "tool_response": output.stdout + output.stderr}
     subprocess.run(["node", str(ACTIVATE), "--skill-read"], input=json.dumps(event), capture_output=True, text=True,
                    check=True, env={**os.environ, "CLAUDE_PLUGIN_DATA": data})
 
@@ -453,10 +455,10 @@ def test_the_codex_file_check_is_off_until_a_command_reads_the_skill():
         event = patch("*** Add File: notes.md\n+" + SLOP, cwd=d, session_id="s1")
         env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
         assert run(event, env=env) == (0, "", "")
-        load_codex_skill(data, "cat /plugins/cyber-simple-english/1.2.0/skills/other-skill/SKILL.md")
-        load_codex_skill(data, "cat /plugins/cyber-simple-english/1.2.0/skills/cyber-simple-english/SKILL.md", "s2")
+        load_codex_skill(data, "cat /nonexistent/skills/cyber-simple-english/SKILL.md")
+        load_codex_skill(data, "cat skills/cyber-simple-english/SKILL.md", "s2")
         assert run(event, env=env) == (0, "", "")
-        load_codex_skill(data, "sed -n '1,80p' /plugins/cyber-simple-english/1.2.0/skills/cyber-simple-english/SKILL.md")
+        load_codex_skill(data, "cd skills/cyber-simple-english && sed -n '1,80p' SKILL.md")
         assert "notes.md has" in context(run(event, env=env))
         for value, on in (("on", True), ("off", False), ("", True)):
             assert bool(context(run(event, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
@@ -471,7 +473,7 @@ def test_the_codex_reply_check_warns_the_user_and_does_not_continue_the_turn():
     with tempfile.TemporaryDirectory() as data:
         env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
         assert run(stop, env=env) == (0, "", "")
-        load_codex_skill(data, "cat /plugin/skills/cyber-simple-english/SKILL.md")
+        load_codex_skill(data, "cat skills/cyber-simple-english/SKILL.md")
         code, out, err = run(stop, env=env)
         assert code == 0 and err == "" and list(json.loads(out)) == ["systemMessage"], (code, out, err)
         assert json.loads(out)["systemMessage"].startswith("cyber-simple-english reply check: 1 slop word(s), a filler opener, a filler closer."), out

@@ -183,24 +183,47 @@ test('main() marks the session only when the event loads this skill', () => {
   assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['command', 'tool']);
 });
 
-test('a Codex shell command that reads SKILL.md of this skill marks the session', () => {
+test('a Codex shell command whose output shows SKILL.md of this skill marks the session', (t) => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
-  const bash = (command, session) => ({ hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: session, tool_input: { command } });
+  t.after(() => fs.rmSync(data, { recursive: true }));
+  // Codex 0.180.0 gives the output of the command in tool_response, and the directory of the command in cwd.
+  const bash = (command, session, cwd = data) => {
+    const output = spawnSync('/bin/bash', ['-c', command], { cwd, encoding: 'utf8' });
+    return { hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: session, cwd, tool_input: { command }, tool_response: output.stdout + output.stderr };
+  };
   const read = (event) => runHook(['--skill-read'], { CLAUDE_PLUGIN_DATA: data, input: JSON.stringify(event) });
-  for (const command of ['ls', 'cat README.md', 'cat /plugins/x/skills/other-skill/SKILL.md', 'cat /skills/not-cyber-simple-english/SKILL.md', 'ls /skills/cyber-simple-english']) {
+  // Two skills with similar names, and a read that fails.
+  for (const name of ['not-cyber-simple-english', 'cyber-simple-english-extra']) {
+    fs.mkdirSync(path.join(data, name));
+    fs.writeFileSync(path.join(data, name, 'SKILL.md'), `---\nname: ${name}\n---\n`);
+  }
+  const none = ['ls', 'cat not-cyber-simple-english/SKILL.md', 'cat cyber-simple-english-extra/SKILL.md', `ls ${SKILL_DIR}`,
+    `cat ${SKILL_DIR}/references/cyber-terms.md`, `grep -rn '^name:' ${SKILL_DIR}`, 'cat /nonexistent/cyber-simple-english/SKILL.md'];
+  for (const command of none) {
     assert.equal(skillRead(JSON.stringify(bash(command, 'none'))), null, command);
     read(bash(command, 'none'));
   }
-  for (const input of ['', 'not json', '{}', '{"tool_input": "text"}', '{"tool_input": {"command": 7}}']) {
+  for (const input of ['', 'not json', '{}', '{"tool_response": 7}', '{"tool_response": {"output": "name: cyber-simple-english"}}',
+    JSON.stringify({ session_id: 'none', tool_input: { command: `cat ${SKILL_DIR}/SKILL.md` } })]) {
     assert.equal(skillRead(input), null, input);
     assert.deepEqual([read(input).status, read(input).stdout], [0, '']);
   }
-  assert.deepEqual(fs.readdirSync(data), []);
+  assert.deepEqual(fs.readdirSync(data).sort(), ['cyber-simple-english-extra', 'not-cyber-simple-english']);
   const out = read(bash(`cat ${SKILL_DIR}/SKILL.md`, 'absolute'));
   assert.deepEqual([out.status, out.stdout, out.stderr], [0, '', '']);
-  read(bash("sed -n '1,200p' 'skills/cyber-simple-english/SKILL.md'", 'relative'));
+  // The forms of a read that the session text suggests.
+  read(bash('cat SKILL.md references/cyber-terms.md', 'directory', SKILL_DIR));
+  read(bash(`cd ${SKILL_DIR} && cat SKILL.md references/cyber-terms.md`, 'cd'));
+  read(bash(`d=${SKILL_DIR}; cat "$d/SKILL.md"`, 'variable'));
+  read(bash(`cat ${SKILL_DIR}/*.md`, 'glob'));
+  read(bash(`cat ${SKILL_DIR}/{SKILL.md,references/cyber-terms.md}`, 'braces'));
+  read(bash("sed -n '1,200p' 'skills/cyber-simple-english/SKILL.md'", 'relative', path.resolve(SKILL_DIR, '..', '..')));
+  read(bash(`nl -ba ${SKILL_DIR}/SKILL.md`, 'numbered'));
+  // Codex puts a note before a long output.
+  const long = bash(`cat ${SKILL_DIR}/SKILL.md`, 'truncated');
+  read({ ...long, tool_response: `Warning: truncated output (original token count: 3798)\nTotal output lines: 99\n\n${long.tool_response}` });
   read(bash(`cat ${SKILL_DIR}/SKILL.md`, '../escape'));
-  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['absolute', 'relative']);
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')).sort(), ['absolute', 'braces', 'cd', 'directory', 'glob', 'numbered', 'relative', 'truncated', 'variable']);
 });
 
 test('the Codex plugin marks the session after a shell command and checks a file after a patch', () => {

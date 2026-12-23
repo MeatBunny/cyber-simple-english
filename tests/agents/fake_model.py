@@ -16,7 +16,8 @@ When the request also offers Claude Code's Skill tool, the first answer loads th
 cyber-simple-english skill and the write follows, because the checks of the
 Claude Code plugin run only after the skill loads. Codex has no Skill tool: when
 its session text names the skill directory, the first answer is a shell command
-that reads SKILL.md there, and the write is an apply_patch call. Gemini CLI offers
+that changes to that directory and reads SKILL.md and the term table there, and the
+write is an apply_patch call. Gemini CLI offers
 the activate_skill tool: the first answer loads the skill with it. Copilot CLI
 offers the skill tool: the first answer loads the skill with it. Copilot CLI gives
 a model of the Codex family apply_patch as a custom tool in place of its create
@@ -118,7 +119,7 @@ def decide(body, workdir):
     # The session text of the Codex hook names the skill directory.
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
     if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
-        steps.insert(0, ("tool", "exec_command", {"cmd": f"cat {shlex.quote(directory.group(1) + '/SKILL.md')}"}))
+        steps.insert(0, ("tool", "exec_command", {"cmd": f"cd {shlex.quote(directory.group(1))} && cat SKILL.md references/cyber-terms.md"}))
     # The skill listing of Antigravity gives the path of SKILL.md. Its read_file tool takes a "Path".
     listed = re.search(r"- cyber-simple-english \((/[^)\s]+/SKILL\.md)\)", json.dumps(body))
     if listed and any(name == "read_file" and "Path" in props for name, kind, props in specs):
@@ -396,7 +397,7 @@ def self_test():
             results = [{"type": "function_call_output", "call_id": f"call_fake_{n + 1}", "output": "ok"} for n in range(outputs)]
             text = call("/v1/responses", {"model": MODEL, "tools": [shell], "input": [hook, user, *results]})[2]
             items += json.loads(text)["output"]
-        assert (items[0]["call_id"], json.loads(items[0]["arguments"])) == ("call_fake_1", {"cmd": "cat /plugin/skills/cyber-simple-english/SKILL.md"}), items[0]
+        assert (items[0]["call_id"], json.loads(items[0]["arguments"])) == ("call_fake_1", {"cmd": "cd /plugin/skills/cyber-simple-english && cat SKILL.md references/cyber-terms.md"}), items[0]
         assert (items[1]["call_id"], json.loads(items[1]["arguments"])["cmd"][:11]) == ("call_fake_2", "apply_patch"), items[1]
         assert items[2]["content"][0]["text"] == FINAL, items[2]
         status, kind, text = call("/v1/responses", {"model": MODEL, "input": "Hi"})

@@ -488,7 +488,8 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the reply check sends nothing to the model" not in_request any "cyber-simple-english reply check"
     ;;
   codex)
-    # The fake model reads SKILL.md before the patch. The file check and the Stop check run only after that.
+    # The fake model changes to the skill directory and reads SKILL.md there before the patch. The file check and
+    # the Stop check run only after that.
     # Codex sends a PostToolUse finding as a developer message, next to the tool result of the patch.
     check "the lint finding reaches the model as developer context" \
       in_request developer "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."

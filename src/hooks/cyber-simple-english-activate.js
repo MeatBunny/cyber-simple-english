@@ -111,12 +111,15 @@ function cyberEvent(input, part) {
 }
 
 // Codex has no Skill tool. Its agent loads the skill when a shell command reads
-// SKILL.md, and PostToolUse gives that command in tool_input.command.
-// ponytail: each command that names the file counts, also one that fails. Read tool_response if that marks a wrong session.
+// SKILL.md, and PostToolUse gives the output of that command in tool_response.
+// The front matter of SKILL.md names the skill. Thus each form of the read counts,
+// and a read that failed or a read of another skill does not. nl and cat -n put a
+// line number before each line.
+// ponytail: a read that shows no front matter, such as the last lines only, makes no mark. Test tool_input.command too if that matters.
 function skillRead(input) {
   try {
     const event = JSON.parse(input);
-    return /(^|[\s/'"=])cyber-simple-english\/SKILL\.md/.test(event.tool_input.command) ? event : null;
+    return typeof event.tool_response === 'string' && /^\s*(\d+\s+)?name: cyber-simple-english\s*$/m.test(event.tool_response) ? event : null;
   } catch (error) {
     // No stdin or not an event.
     return null;

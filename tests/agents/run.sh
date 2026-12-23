@@ -408,7 +408,7 @@ if [ -n "$tui" ]; then
   as_user tmux new-session -d -s cse -x 200 -y 50 -c "$work" "env $tui $(printf %q "$prompt")" \; \
     set-option -t cse remain-on-exit on
   for _ in $(seq 60); do
-    sleep 2
+    sleep 0.5
     as_user tmux capture-pane -p -J -S - -t cse >"$results/screen.txt"
     ! has "cyber-simple-english reply check" "$results/screen.txt" || break
   done

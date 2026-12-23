@@ -164,20 +164,25 @@ guest() { # name command...: runs the command in the guest; stdin and stdout pas
 }
 
 wait_ssh() { # name
-  local i
-  for i in $(seq 120); do
+  local end=$((SECONDS + 600))
+  while (( SECONDS < end )); do
     [ -n "$(ip_of "$1")" ] && guest "$1" true </dev/null && return 0
-    sleep 5
+    sleep 1
   done
   echo "$1: no SSH after 10 minutes" >&2
   return 1
 }
 
 clean() { # run-id: destroys this run's VMs and deletes their overlays, keeps the console logs
-  local name
+  local name pid pids=() failed=0
   for name in $(v list --all --name | grep "^cse-$1-"); do
-    drop "$name"
+    drop "$name" &
+    pids+=($!)
   done
+  for pid in "${pids[@]}"; do
+    wait "$pid" || failed=1
+  done
+  [ "$failed" = 0 ] || return 1
   rm -f "$DIR/cse-$1-"*.qcow2
   v pool-refresh cse >/dev/null
   if v list --all --name | grep "^cse-$1-"; then

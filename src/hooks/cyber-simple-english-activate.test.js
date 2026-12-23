@@ -314,6 +314,32 @@ test('the Gemini CLI extension checks the reply at the end of a turn', () => {
   assert.deepEqual(run({ PATH: path.join(home, 'no-such-directory') }), [0, '', '']);
 });
 
+test('Copilot CLI gets the session text as additionalContext, with the skill tool', () => {
+  const out = runHook(['--copilot']);
+  assert.deepEqual([out.status, out.stderr], [0, '']);
+  const output = JSON.parse(out.stdout);
+  assert.deepEqual(Object.keys(output), ['additionalContext']);
+  const text = output.additionalContext;
+  assert.ok(text.length <= MAX_START_CHARS && text.startsWith(sessionText(true).split(' Before the agent')[0]), text);
+  assert.ok(text.endsWith(' Before the agent writes, rewrites, or checks security text, it loads the skill with the skill tool.'), text);
+  assert.ok(!text.includes('Modals:') && !/[A-Z]{4,} [A-Z]{4,}/.test(text) && !text.includes('\n'), text);
+});
+
+test('the Copilot CLI plugin gives the session text', () => {
+  const root = path.resolve(__dirname, '..', '..');
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(root, '.github', 'plugin', 'plugin.json'), 'utf8'));
+  assert.deepEqual(Object.keys(hooks), ['sessionStart']);
+  // Copilot CLI runs the command in bash, with the path of the plugin in the environment.
+  const run = (hook, event, env) => {
+    const out = spawnSync('/bin/bash', ['-c', hook.bash], { input: JSON.stringify({ sessionId: 's1', cwd: root, ...event }), encoding: 'utf8', env: { PATH: process.env.PATH, COPILOT_PLUGIN_ROOT: root, ...env } });
+    return [out.status, out.stdout, out.stderr];
+  };
+  const [status, stdout, stderr] = run(hooks.sessionStart[0], { source: 'new' });
+  assert.deepEqual([status, stderr, Object.keys(JSON.parse(stdout))], [0, '', ['additionalContext']]);
+  // Copilot CLI shows the stderr of a hook that exits with status 2 to the user. A system with no node stays quiet.
+  assert.deepEqual(run(hooks.sessionStart[0], { source: 'new' }, { PATH: path.join(root, 'no-such-directory') }), [0, '', '']);
+});
+
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {
   const plugin = (await import('../opencode/index.js')).default;
   assert.deepEqual(Object.keys(plugin), ['id', 'setup']);

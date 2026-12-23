@@ -9,6 +9,7 @@ const path = require('node:path');
 // "--cyber" below). In both, it marks the session where the skill loads (see
 // "--skill-read" for Codex). The Gemini CLI extension has its session text in a
 // context file, and its AfterTool hook marks the session with "--skill-activated".
+// The Copilot CLI plugin gets its session text with "--copilot".
 //
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
@@ -46,6 +47,10 @@ function sessionText(claude, pluginRoot, hookDirectory) {
   }
   return `${ABOUT} Before the agent writes, rewrites, or checks security text, it reads two files in ${path.resolve(found)}: SKILL.md, then references/cyber-terms.md.`;
 }
+
+// Copilot CLI loads the skill with its skill tool. It reads the text of a
+// sessionStart hook from the additionalContext field, not from plain stdout.
+const COPILOT_TEXT = `${ABOUT} Before the agent writes, rewrites, or checks security text, it loads the skill with the skill tool.`;
 
 // Claude Code does not let the model read a file inside an installed plugin
 // without a permission prompt, and it denies the read in an unattended run. So
@@ -192,6 +197,10 @@ function main() {
   }
   if (args[0] === '--skill-activated') {
     recordSession(process.env.CLAUDE_PLUGIN_DATA, skillActivated(readFirstFile([0])));
+    return;
+  }
+  if (args[0] === '--copilot') {
+    process.stdout.write(JSON.stringify({ additionalContext: COPILOT_TEXT }));
     return;
   }
   process.stdout.write(sessionText(args.includes('--skill-pointer'), pluginRoot, __dirname));

@@ -1,0 +1,30 @@
+{
+  "name": "cyber-simple-english",
+  "version": "1.2.0",
+  "description": "Write clear, unambiguous cybersecurity documentation and training content, based on the rules of ASD-STE100 Simplified Technical English: short sentences, one word one meaning, active voice, condition before command, no definitions that a security reader does not need.",
+  "author": {
+    "name": "meatbunny"
+  },
+  "homepage": "https://github.com/MeatBunny/cyber-simple-english",
+  "repository": "https://github.com/MeatBunny/cyber-simple-english",
+  "license": "MIT",
+  "keywords": [
+    "technical-writing",
+    "documentation",
+    "ste",
+    "asd-ste100",
+    "cybersecurity",
+    "incident-response",
+    "runbooks",
+    "training"
+  ],
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "command -v node >/dev/null || exit 0; node \"${COPILOT_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --copilot",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

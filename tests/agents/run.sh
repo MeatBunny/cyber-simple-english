@@ -211,8 +211,11 @@ EOF
   copilot)
     npm_install @github/copilot >"$results/install.txt" 2>&1
     as_user copilot --version >"$results/version.txt"
-    as_user copilot --help >"$results/help.txt" 2>&1
-    skills_add github-copilot >>"$results/install.txt" 2>&1
+    { as_user copilot --help; as_user copilot help hooks; as_user copilot help environment; as_user copilot plugin --help; } >"$results/help.txt" 2>&1
+    # Copilot CLI reads the marketplace file of the Claude Code plugin. The plugin holds the skill, so the skills installer does not run.
+    as_user copilot plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
+    as_user copilot plugin install cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
+    as_user copilot plugin list >>"$results/install.txt" 2>&1
     put .copilot/providers.json <<EOF
 {"providers": [{"name": "fake", "type": "openai", "baseUrl": "$url/v1", "apiKey": "dummy"}],
  "models": [{"id": "fake-model", "provider": "fake"}]}
@@ -386,7 +389,14 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     # A retry turn sends the reason of the hook to the model as a new prompt.
     check "the reply check starts no retry turn" not in_request any "cyber-simple-english reply check"
     ;;
-  copilot|goose)
+  copilot)
+    # Copilot CLI puts the text of a sessionStart hook in a user message of its own, before the prompt.
+    check "the sessionStart text reached the model" \
+      in_request user "The cyber-simple-english skill is installed." "it loads the skill with the skill tool."
+    check "no request carries the rule block" not in_request any "$rule_block"
+    check "the skill of the plugin is listed in the system prompt" in_request system "<name>cyber-simple-english</name>" "$skill_desc"
+    ;;
+  goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"
     ;;
   agy)

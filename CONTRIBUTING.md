@@ -27,7 +27,7 @@ For a new row in the term table, record these items in the pull request:
 | Session text | The `ABOUT` sentences in the [hook script](src/hooks/cyber-simple-english-activate.js), the [text for Antigravity and OpenCode](rules/AGENTS.md), and the [context file for Gemini CLI](.gemini-extension/GEMINI.md). Each text ends with the way that its agent loads the skill. |
 | Reply rules | Update the rule block and the reply section of [SKILL.md](skills/cyber-simple-english/SKILL.md). |
 | Term table | Copy the [skill reference](skills/cyber-simple-english/references/cyber-terms.md) into [the conditional rule](rules/cyber-terms.md). Keep its front matter. |
-| Version | Update the skill, [Claude plugin](.claude-plugin/plugin.json), [Claude marketplace](.claude-plugin/marketplace.json), [Codex plugin](.codex-plugin/plugin.json), [Antigravity plugin](.antigravity-plugin/plugin.json), and [Gemini CLI extension](.gemini-extension/gemini-extension.json). |
+| Version | Update the skill, [Claude plugin](.claude-plugin/plugin.json), [Claude marketplace](.claude-plugin/marketplace.json), [Codex plugin](.codex-plugin/plugin.json), [Antigravity plugin](.antigravity-plugin/plugin.json), [Gemini CLI extension](.gemini-extension/gemini-extension.json), and [Copilot CLI plugin](.github/plugin/plugin.json). |
 
 ## Check a change
 
@@ -48,7 +48,7 @@ For changes to a benchmark runner in `evals/`, also run `python3 -m unittest dis
 
 ## Test the agent integrations
 
-The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. Gemini CLI gets the extension that `tools/gemini-extension.sh` builds, as in a release. Its test first runs the prompt in a session that has `CYBER_SIMPLE_ENGLISH_CHECKS=off`, to show that the variable reaches the hooks of the extension. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
+The agent tests start the real agent CLIs: Claude Code, OpenCode 2, Codex, Gemini CLI, GitHub Copilot CLI, Goose, and Antigravity (`agy`). Each agent gets this repository as the [install guide](docs/agent-integrations.md) tells users. Gemini CLI gets the extension that `tools/gemini-extension.sh` builds, as in a release. Its test first runs the prompt in a session that has `CYBER_SIMPLE_ENGLISH_CHECKS=off`, to show that the variable reaches the hooks of the extension. Copilot CLI gets the plugin from a marketplace in the copy of the repository. The tests check what the hooks, the plugins, and the skill send to the model. They need no API key and no vendor account. Each agent talks to the [fake model server](tests/agents/fake_model.py) on 127.0.0.1 inside the test machine, and a firewall rule blocks all other traffic of the agent. The agents run with every approval bypassed, so run them only in a throwaway machine, never on your workstation.
 
 Run the tests in VMs on a libvirt host. For the final push, or if that host is busy, use the [agents workflow](.github/workflows/agents.yml) on GitHub-hosted runners instead. The workflow runs on a pull request, on a push to `main`, and on request.
 

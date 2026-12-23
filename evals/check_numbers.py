@@ -9,12 +9,13 @@ Checks:
 - The rule block: prompts/system-prompt.md and output-styles/cyber-simple-english.md carry the
   same text, and SKILL.md carries the same reply rules.
 - The session text: rules/AGENTS.md, which Antigravity and OpenCode load in each session, starts
-  with the sentences that the hook script sends to Claude Code and Codex. It holds no rule block.
-  The context file of the Gemini CLI extension, .gemini-extension/GEMINI.md, starts with them too.
+  with the sentences that the hook script sends to Claude Code, Codex and Copilot CLI. It holds no
+  rule block. The context file of the Gemini CLI extension, .gemini-extension/GEMINI.md, starts
+  with them too.
 - rules/cyber-terms.md is a copy of the term table in the skill, after its frontmatter.
   The frontmatter `trigger: model_decision` makes Antigravity load the rule only for a task
   that matches its description. Without a valid trigger, Antigravity drops the rule.
-- The version string in SKILL.md and the five manifests.
+- The version string in SKILL.md and the six manifests.
 
 The project publishes no benchmark numbers yet. When it does, add the check of
 each published number against its raw files here.
@@ -69,15 +70,15 @@ def session_text():
                             f"src/hooks/cyber-simple-english-activate.js and then {BEFORE!r}")
         if len(text) > MAX_START_CHARS:
             problems.append(f"{name} has {len(text)} characters. It loads in each session, so the limit is {MAX_START_CHARS}.")
-    if hook.count(f"${{ABOUT}} {BEFORE}") != 2:
-        problems.append(f"the Claude Code text and the Codex text in the hook script do not both go on with {BEFORE!r}")
+    if hook.count(f"${{ABOUT}} {BEFORE}") != 3:
+        problems.append(f"the Claude Code, Codex and Copilot CLI texts in the hook script do not each go on with {BEFORE!r}")
 
 
 def versions():
     v = {}
     v["SKILL.md"] = re.search(r'version: "([^"]+)"', (ROOT / "skills/cyber-simple-english/SKILL.md").read_text()).group(1)
     for f in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
-              ".antigravity-plugin/plugin.json", ".gemini-extension/gemini-extension.json"):
+              ".antigravity-plugin/plugin.json", ".gemini-extension/gemini-extension.json", ".github/plugin/plugin.json"):
         v[f] = re.search(r'"version":\s*"([^"]+)"', (ROOT / f).read_text()).group(1)
     if len(set(v.values())) != 1:
         problems.append(f"version strings differ: {v}")

@@ -135,16 +135,30 @@ export function addText(system, text) {
   }
 }
 
+// One part of the setup. A part that fails must not stop the other parts, and OpenCode gets no error.
+async function part(callback) {
+  try {
+    await callback();
+  } catch (error) {
+    // The plugin stays quiet.
+  }
+}
+
 async function setup(context) {
   const skill = quiet(skillInfo)();
   if (skill) {
     // A skill directory, such as ~/.agents/skills, can hold the skill too. OpenCode lists one skill for one ID.
-    await context.skill.transform((editor) => editor.add(skill));
+    await part(() => context.skill.transform((editor) => editor.add(skill)));
   }
   const text = quiet(() => fs.readFileSync(path.join(root, 'rules', 'AGENTS.md'), 'utf8').trim())();
   if (text) {
-    await context.session.hook('context', quiet((event) => addText(event.system, text)));
+    await part(() => context.session.hook('context', quiet((event) => addText(event.system, text))));
   }
+  await part(() => afterTool(context));
+}
+
+// Registers the hook that marks the session and runs the file check.
+async function afterTool(context) {
   // The hook script is a CommonJS module, and the terminal UI of OpenCode cannot load it. tui.js imports this file, so the import is here and not at the top.
   const { default: activate } = await import('../hooks/cyber-simple-english-activate.js');
   await context.tool.hook('execute.after', async (event) => {

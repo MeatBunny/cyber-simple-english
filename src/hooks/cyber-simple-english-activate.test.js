@@ -723,6 +723,21 @@ test('the OpenCode plugin registers the skill and adds the session text one time
   assert.equal(loaded.length, 1);
   // An event with no system instructions breaks nothing.
   assert.equal(hooks.context({}), undefined);
+
+  // One registration that fails does not stop the others, and setup() does not fail.
+  const fail = async () => { throw new Error('no such API'); };
+  const names = async (change) => {
+    const registered = [];
+    const record = async (name) => { registered.push(name); };
+    const partial = { location: context.location, skill: { transform: async () => { registered.push('skill'); } }, session: { hook: record }, tool: { hook: record }, ...change };
+    assert.equal(await plugin.setup(partial), undefined);
+    return registered;
+  };
+  assert.deepEqual(await names({}), ['skill', 'context', 'execute.after']);
+  assert.deepEqual(await names({ skill: { transform: fail } }), ['context', 'execute.after']);
+  assert.deepEqual(await names({ skill: undefined }), ['context', 'execute.after']);
+  assert.deepEqual(await names({ session: { hook: fail } }), ['skill', 'execute.after']);
+  assert.deepEqual(await names({ tool: { hook: () => { throw new Error('no such API'); } } }), ['skill', 'context']);
 });
 
 test('the OpenCode plugin shows the message of the reply check in the terminal UI', async () => {

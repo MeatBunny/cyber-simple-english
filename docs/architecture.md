@@ -37,11 +37,12 @@ No installation loads the rule block on its own. The rule block is in [the stand
 
 ## When the checks run
 
-In Claude Code, Codex, and Gemini CLI, the file check and the reply check are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
+In Claude Code, Codex, Gemini CLI, and Copilot CLI, the checks are off at session start. When the skill loads, the Node script makes an empty file. The file is in the `sessions` directory of the plugin data directory (`CLAUDE_PLUGIN_DATA`), and its name is the session ID. The [Python hook](../src/hooks/lint_hook.py) looks for that file before each check. If the hook does not find the file, it prints nothing.
 
 - In Claude Code, the first `--cyber` command of the Node script makes the file.
 - Codex has no Skill tool. The agent reads `SKILL.md` with a shell command, and that read loads the skill. After each shell command, a `PostToolUse` hook runs the Node script with `--skill-read`. If the command names `SKILL.md` of this skill, the script makes the file. Codex gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
 - Gemini CLI loads the skill with the `activate_skill` tool. After that tool, an `AfterTool` hook runs the Node script with `--skill-activated`. If the tool loaded this skill, the script makes the file. Gemini CLI gives no data directory to an extension. Thus the hook commands of the extension set `CLAUDE_PLUGIN_DATA` to `~/.local/state/cyber-simple-english`.
+- Copilot CLI loads the skill with the `skill` tool. After that tool, a `postToolUse` hook runs the Node script with `--copilot-skill`. If the tool loaded this skill, the script makes the file. Copilot CLI gives its plugin data directory to the hooks as `CLAUDE_PLUGIN_DATA` too.
 - If you resume the session, the file stays and the checks stay on. A forked session has a new session ID. When the skill loads again, the checks of the forked session start.
 - At each skill load, the script removes the files that are older than 30 days.
 - `CYBER_SIMPLE_ENGLISH_CHECKS=on` runs the checks in every session. `CYBER_SIMPLE_ENGLISH_CHECKS=off` stops them.
@@ -71,6 +72,15 @@ Gemini CLI writes a file with `write_file` and edits a file with `replace`. The 
 - The hook command starts Python with `-B`, so Python writes no `__pycache__` directory in the extension. If a file in the directory of an extension is new or changed, Gemini CLI skips the extension.
 - A shell command that writes a file starts no file check.
 
+Copilot CLI writes a file with `create` and edits a file with `edit`. The Python hook gives the input of each tool the keys of a Claude Code `Write` or `Edit`. Thus, in a session where the checks run, the report is the same as in Claude Code, with the same exclusions, limits, and last line.
+
+- Copilot CLI gives a model of the Codex family `apply_patch` in place of `create` and `edit`. The hook input holds the patch in the format of Codex, and the report is the same as in Codex.
+- The `postToolUse` hook prints the report as `additionalContext` with exit status 0. Copilot CLI appends that text to the result of the tool. In Copilot CLI, exit status 2 shows the error text to the user and not to the model, so the hook does not use it.
+- Copilot CLI runs the hook only after a tool that succeeded.
+- The hook stops the report at 6,000 characters, as in Codex.
+- If `node` or `python3` is missing, the hook command exits with status 0 and no output.
+- A shell command that writes a file starts no file check.
+
 OpenCode passes the file path for `write` and `edit` and appends findings to the tool output. It supplies no old text for comparison and no new text. Thus the report covers the whole file after an `edit` too.
 
 ## Trace a reply
@@ -78,5 +88,7 @@ OpenCode passes the file path for `write` and `edit` and appends findings to the
 In a session where the checks run, the `Stop` hook of Claude Code or Codex reads the final assistant message. If it finds a problem such as a filler opening, it returns a `systemMessage`, which the agent shows to the user. It exits with status 0 so the reply check cannot force a retry. The terminal UI of Codex shows the message as a hook warning. `codex exec` prints no hook message.
 
 Gemini CLI has no `Stop` event. Its `AfterAgent` hook reads the final text of the turn and returns the same `systemMessage`. In Gemini CLI, a `decision` field or exit status 2 starts a retry turn, so the hook uses neither. The terminal UI of Gemini CLI shows the message. `gemini -p` prints the message to standard error, after the words "Hook system message".
+
+Copilot CLI has no reply check. Its `agentStop` hook gets the path of a session log and no reply text. The documentation of Copilot CLI does not give the format of that log.
 
 The file exclusions do not affect replies. See [the standalone reply check](linting.md#select-a-check) for the findings that affect its exit status.

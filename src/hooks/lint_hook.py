@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Advisory writing checks for Claude Code, Codex and Gemini CLI hooks. Never blocks.
+"""Advisory writing checks for Claude Code, Codex, Gemini CLI and Copilot CLI hooks. Never blocks.
 
 Both checks are off until the cyber-simple-english skill loads in the session. The
 activation script then makes an empty file with the name of the session id in
@@ -41,6 +41,14 @@ Edit, so the check is the same. The report goes to stdout as additionalContext w
 status 0. Gemini CLI appends that text to the result of the tool, and exit status 2
 replaces the result there. The extension has no data directory from Gemini CLI, so its
 hook commands set CLAUDE_PLUGIN_DATA to a directory in the home directory of the user.
+
+postToolUse in Copilot CLI (create, edit, apply_patch): the event has other field names, and
+copilot() gives it the form above. A model of the Codex family gets apply_patch in place of
+create and edit, with the patch format of Codex. The report goes to stdout as
+additionalContext at the top level of the output, with exit status 0. Copilot CLI appends
+that text to the result of the tool. It runs the hook only after a tool that succeeded.
+Copilot CLI has no reply check: its agentStop hook gets the path of a transcript and no
+reply text.
 
 Stop: read `last_assistant_message`, check the reply register (no headers, bold, tables,
 Unicode or prose dashes, curly quotes, ellipsis character, slop words, or
@@ -143,7 +151,28 @@ def post_tool_use(event):
         # Gemini CLI runs the hook after a tool that failed too, and that tool wrote no text.
         failed = (event.get("tool_response") or {}).get("error")
         return 0 if failed else context(event, report(tool_input, cwd))
+    if event.get("hook_event_name") == "postToolUse":
+        return context(event, report(tool_input, cwd))
     return advise(report(tool_input, cwd))
+
+
+COPILOT_KEYS = {"path": "file_path", "file_text": "content", "old_str": "old_string", "new_str": "new_string"}
+
+
+def copilot(event):
+    """A postToolUse event of Copilot CLI in the form of the other agents.
+
+    create gets the tool_input of a Write, and edit that of an Edit. apply_patch takes its patch as plain
+    text, and gets the tool_input of a Codex apply_patch call. Another tool gets an empty tool_input.
+    """
+    name, args = event.get("toolName"), event.get("toolArgs")
+    tool_input = {}
+    if name == "apply_patch":
+        tool_input = {"command": args}
+    elif name in ("create", "edit") and isinstance(args, dict):
+        tool_input = {COPILOT_KEYS[key]: value for key, value in args.items() if key in COPILOT_KEYS}
+    return {"hook_event_name": "postToolUse", "session_id": event.get("sessionId"), "cwd": event.get("cwd"),
+            "tool_name": name, "tool_input": tool_input}
 
 
 def report(tool_input, cwd):
@@ -295,15 +324,18 @@ def advise(lines):
 
 
 def context(event, lines):
-    """Print the report as additionalContext, which Codex and Gemini CLI add to the context of the model.
+    """Print the report as additionalContext, which Codex, Gemini CLI and Copilot CLI add to the context of the model.
 
-    Codex ignores plain text here, and in both, exit status 2 replaces the result of the tool.
+    Codex ignores plain text here, and in Codex and Gemini CLI, exit status 2 replaces the result of the tool.
     """
     text = "\n".join(lines)
     if len(text) > MAX_CONTEXT_CHARS:
         text = text[:MAX_CONTEXT_CHARS].rsplit("\n", 1)[0] + "\nThe report stops here, because it is too long for one hook message."
+    name = event.get("hook_event_name")
     if text:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": event.get("hook_event_name"), "additionalContext": text}}))
+        # Copilot CLI reads the field at the top level of the output.
+        output = {"additionalContext": text}
+        print(json.dumps(output if name == "postToolUse" else {"hookSpecificOutput": {"hookEventName": name, **output}}))
     return 0
 
 
@@ -337,10 +369,12 @@ def main():
     except Exception:  # noqa: BLE001
         return 0
     try:
+        if "toolName" in event:
+            event = copilot(event)
         if not active(event):
             return 0
         name = event.get("hook_event_name", "")
-        if name in ("PostToolUse", "AfterTool"):
+        if name in ("PostToolUse", "AfterTool", "postToolUse"):
             return post_tool_use(event)
         if name in ("Stop", "AfterAgent"):
             return stop(event)

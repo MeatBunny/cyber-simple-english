@@ -5,7 +5,8 @@
 # fake_model.py on 127.0.0.1, blocks that user's traffic off the machine, runs one
 # headless prompt, and checks what reached the fake. For Codex and Gemini CLI, it runs
 # the prompt one more time in the terminal UI. For Gemini CLI, it first runs the prompt
-# with the checks off. Never run it on a workstation.
+# with the checks off. For Copilot CLI, it first runs the prompt with a model of the
+# Codex family. Never run it on a workstation.
 # Exit status: 0 every check passed, 1 a check failed, 2 the run broke.
 # shellcheck disable=SC2317 # check() runs the helpers by name
 set -euo pipefail
@@ -121,6 +122,19 @@ gemini_mark() {
 # Runs a check on the requests of the Gemini CLI session that had the checks off.
 off() { local log=$results/off/requests.jsonl; "$@"; }
 
+# One headless Copilot CLI session with the given model of the fake provider.
+copilot_run() {
+  as_user COPILOT_OFFLINE=true COPILOT_PROVIDERS_CONFIG="$home/.copilot/providers.json" \
+    timeout 300 env -C "$work" copilot -p "$prompt" --allow-all-tools --no-ask-user --no-auto-update -s \
+    --output-format json --model "fake/$1"
+}
+# The mark of the session whose JSON output Copilot CLI wrote to the file. The last record holds the session ID.
+copilot_mark() {
+  echo "$home/.copilot/plugin-data/cyber-simple-english/cyber-simple-english/sessions/$(tail -n 1 "$1" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sessionId"])')"
+}
+# Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
+patched() { local log=$results/patch/requests.jsonl; "$@"; }
+
 # codex exec prints no hook message, and gemini -p prints it only to standard error. The terminal UI
 # shows the message of the reply check, so one more session runs there, in tmux. This is its command,
 # without the prompt.
@@ -216,9 +230,10 @@ EOF
     as_user copilot plugin marketplace add "$tree" >>"$results/install.txt" 2>&1
     as_user copilot plugin install cyber-simple-english@cyber-simple-english >>"$results/install.txt" 2>&1
     as_user copilot plugin list >>"$results/install.txt" 2>&1
+    # modelId selects the tools. Copilot CLI gives a model of the Codex family apply_patch, and no create or edit tool.
     put .copilot/providers.json <<EOF
 {"providers": [{"name": "fake", "type": "openai", "baseUrl": "$url/v1", "apiKey": "dummy"}],
- "models": [{"id": "fake-model", "provider": "fake"}]}
+ "models": [{"id": "fake-model", "provider": "fake"}, {"id": "fake-codex", "provider": "fake", "modelId": "gpt-5-codex"}]}
 EOF
     ;;
   goose)
@@ -274,6 +289,16 @@ if [ "$agent" = gemini ]; then
   : >"$log"
 fi
 
+# Copilot CLI: a first session with a model of the Codex family. Its fake model loads the skill and
+# writes the same file with apply_patch, the only file tool that Copilot CLI gives to that model.
+if [ "$agent" = copilot ]; then
+  mkdir "$results/patch"
+  copilot_run fake-codex </dev/null >"$results/patch/output.jsonl" 2>"$results/patch/stderr.txt" || echo "exit status $?" >>"$results/patch/stderr.txt"
+  mv "$log" "$results/patch/requests.jsonl"
+  [ ! -e "$work/out.md" ] || mv "$work/out.md" "$results/patch/out.md"
+  : >"$log"
+fi
+
 set +e
 case $agent in
   claude)
@@ -295,9 +320,7 @@ case $agent in
       timeout 300 env -C "$work" gemini -p "$prompt" --yolo --skip-trust -m fake-model --output-format json
     ;;
   copilot)
-    as_user COPILOT_OFFLINE=true COPILOT_PROVIDERS_CONFIG="$home/.copilot/providers.json" \
-      timeout 300 env -C "$work" copilot -p "$prompt" --allow-all-tools --no-ask-user --no-auto-update -s \
-      --output-format json --model fake/fake-model
+    copilot_run fake-model
     ;;
   goose)
     as_user GOOSE_PROVIDER=openai GOOSE_MODEL=fake-model OPENAI_API_KEY=dummy OPENAI_HOST="$url" \
@@ -325,6 +348,7 @@ fi
 nft list table inet cse_test >"$results/firewall.txt"
 cp -a "$work" "$results/work"
 [ ! -d "$home/.local/state" ] || cp -a "$home/.local/state" "$results/state"
+[ ! -d "$home/.copilot/plugin-data" ] || cp -a "$home/.copilot/plugin-data" "$results/plugin-data"
 
 check "the agent exited with status 0" test "$(cat "$results/exit-code.txt")" = 0
 check "out.md exists" test -s "$work/out.md"
@@ -395,6 +419,15 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
       in_request user "The cyber-simple-english skill is installed." "it loads the skill with the skill tool."
     check "no request carries the rule block" not in_request any "$rule_block"
     check "the skill of the plugin is listed in the system prompt" in_request system "<name>cyber-simple-english</name>" "$skill_desc"
+    # The fake model loads the skill with the skill tool before the write. The file check runs only after that.
+    check "the skill call left a mark for the session" test -f "$(copilot_mark "$results/output.jsonl")"
+    # Copilot CLI appends the context of a postToolUse hook to the result of the tool.
+    check "the lint finding reaches the model in the tool result of the create call" \
+      in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
+    check "with a model of the Codex family, the agent wrote out.md with apply_patch in a session that has a mark" \
+      test -s "$results/patch/out.md" -a -f "$(copilot_mark "$results/patch/output.jsonl")"
+    check "the lint finding reaches that model in the tool result of the apply_patch call" \
+      patched in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     ;;
   goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"

@@ -9,7 +9,7 @@ Install your agent first. Choose one path below. A skill supplies instructions o
 | [Claude Code](#claude-code) | Included | Short text about the skill | On skill load | After skill load | After skill load |
 | [OpenAI Codex](#openai-codex) | Included | Short text from a trusted hook | File path in context | After skill load | After skill load |
 | [Gemini CLI](#gemini-cli) | Included | Short text from a context file | Skill reference | After skill load | After skill load |
-| [GitHub Copilot CLI](#github-copilot-cli) | Included | Short text from a hook | Skill reference | No | No |
+| [GitHub Copilot CLI](#github-copilot-cli) | Included | Short text from a hook | Skill reference | After skill load | No |
 | [Goose](#goose) | Skills CLI | Nothing | Skill reference | No | No |
 | [OpenCode](#opencode) | Skills CLI | Short text from instructions | Skill reference | Optional | No |
 | [Google Antigravity](#google-antigravity) | Included | Short text from a rule | Conditional rule | No | No |
@@ -95,7 +95,7 @@ Start a new session. Check `/extensions list` and `/skills list` for `cyber-simp
 
 ## GitHub Copilot CLI
 
-Install Node.js for the hook. Run these commands in a terminal.
+Install Node.js and Python 3 for the hooks. Run these commands in a terminal.
 
 ```
 copilot plugin marketplace add MeatBunny/cyber-simple-english
@@ -106,12 +106,16 @@ Copilot CLI runs the hooks of an installed plugin and does not ask you to review
 
 - The skill
 - A hook that tells each session that the skill is installed. The agent loads the skill with the `skill` tool for security text, and the rules load with the skill.
+- A hook that records the session where the agent loads the skill
+- A check of each Markdown file that the agent writes with `create`, edits with `edit`, or changes with `apply_patch`
 
-The hook is a Bash command. The plugin has no file check and no reply check.
+The file check is advisory and blocks nothing. It is off until the agent loads the skill in a session. The settings `CYBER_SIMPLE_ENGLISH_CHECKS`, `CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE`, and `CYBER_SIMPLE_ENGLISH_STRICT` work as in [Claude Code](#claude-code). The report of the file check goes to the agent, in the result of the tool. The hooks are Bash commands. They keep one empty file for each session in `~/.copilot/plugin-data`.
+
+The plugin has no reply check. At the end of a turn, Copilot CLI gives a hook the path of a session log and no reply text. The documentation of Copilot CLI does not give the format of that log.
 
 The skills CLI puts a copy of the skill in `~/.agents/skills`. Copilot CLI uses that copy before the copy in the plugin. If no other agent reads that copy, remove it with `npx skills remove cyber-simple-english -g`.
 
-Start a new session. Check `/plugin list` and `/skills list` for `cyber-simple-english`, then request the rewrite below.
+Start a new session. Check `/plugin list` and `/skills list` for `cyber-simple-english`, then request the rewrite below. To verify the file check, ask the agent to load the skill. Then ask it to write the [test sentence](troubleshooting.md#no-file-feedback) to a new Markdown file, and ask what the file check reported.
 
 ## Goose
 

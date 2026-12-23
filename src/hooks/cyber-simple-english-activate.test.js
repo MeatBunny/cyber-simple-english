@@ -8,6 +8,7 @@ const test = require('node:test');
 const {
   MAX_CHARS,
   CYBER_PARTS,
+  copilotSkill,
   cyberEvent,
   cyberPart,
   cyberParts,
@@ -325,19 +326,54 @@ test('Copilot CLI gets the session text as additionalContext, with the skill too
   assert.ok(!text.includes('Modals:') && !/[A-Z]{4,} [A-Z]{4,}/.test(text) && !text.includes('\n'), text);
 });
 
-test('the Copilot CLI plugin gives the session text', () => {
+test('a Copilot CLI skill call for this skill marks the session', () => {
+  const skill = (name, extra) => JSON.stringify({ sessionId: 's1', timestamp: 1704614400000, cwd: '/', toolName: 'skill', toolArgs: { skill: name }, toolResult: { resultType: 'success', textResultForLlm: 'ok' }, ...extra });
+  assert.deepEqual(copilotSkill(skill('cyber-simple-english')), { session_id: 's1' });
+  const inputs = ['', 'not json', '{}', '{"toolName": "skill"}', '{"toolName": "skill", "toolArgs": "text"}',
+    skill('skill-creator'), skill('not-cyber-simple-english'), skill(7), skill('cyber-simple-english', { toolName: 'view' })];
+  for (const input of inputs) {
+    assert.equal(copilotSkill(input), null, input);
+  }
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  const load = (input) => runHook(['--copilot-skill'], { CLAUDE_PLUGIN_DATA: data, input });
+  for (const input of [...inputs, skill('cyber-simple-english', { sessionId: '../escape' }), skill('cyber-simple-english', { sessionId: undefined })]) {
+    const out = load(input);
+    assert.deepEqual([out.status, out.stdout, out.stderr], [0, '', ''], input);
+  }
+  assert.deepEqual(fs.readdirSync(data), []);
+  load(skill('cyber-simple-english'));
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')), ['s1']);
+});
+
+test('the Copilot CLI plugin gives the session text, marks the session after the skill tool and checks a file after a write', () => {
   const root = path.resolve(__dirname, '..', '..');
   const { hooks } = JSON.parse(fs.readFileSync(path.join(root, '.github', 'plugin', 'plugin.json'), 'utf8'));
-  assert.deepEqual(Object.keys(hooks), ['sessionStart']);
-  // Copilot CLI runs the command in bash, with the path of the plugin in the environment.
+  assert.deepEqual(Object.keys(hooks), ['sessionStart', 'postToolUse']);
+  // Copilot CLI tests the matcher against the whole name of the tool.
+  const after = (tool) => hooks.postToolUse.filter((hook) => new RegExp(`^(?:${hook.matcher})$`).test(tool));
+  assert.deepEqual(['skill', 'create', 'edit', 'apply_patch', 'view', 'bash', 'skill_edit'].map((tool) => after(tool).length), [1, 1, 1, 1, 0, 0, 0]);
+  assert.deepEqual([after('create'), after('edit')], [after('apply_patch'), after('apply_patch')]);
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cse-data-'));
+  // Copilot CLI runs the command in bash, with the path of the plugin and of its data directory in the environment.
   const run = (hook, event, env) => {
-    const out = spawnSync('/bin/bash', ['-c', hook.bash], { input: JSON.stringify({ sessionId: 's1', cwd: root, ...event }), encoding: 'utf8', env: { PATH: process.env.PATH, COPILOT_PLUGIN_ROOT: root, ...env } });
+    const out = spawnSync('/bin/bash', ['-c', hook.bash], { input: JSON.stringify({ sessionId: 's1', cwd: data, ...event }), encoding: 'utf8', env: { PATH: process.env.PATH, COPILOT_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: data, ...env } });
     return [out.status, out.stdout, out.stderr];
   };
   const [status, stdout, stderr] = run(hooks.sessionStart[0], { source: 'new' });
   assert.deepEqual([status, stderr, Object.keys(JSON.parse(stdout))], [0, '', ['additionalContext']]);
-  // Copilot CLI shows the stderr of a hook that exits with status 2 to the user. A system with no node stays quiet.
-  assert.deepEqual(run(hooks.sessionStart[0], { source: 'new' }, { PATH: path.join(root, 'no-such-directory') }), [0, '', '']);
+  fs.writeFileSync(path.join(data, 'notes.md'), 'You should simply restart the service.\n');
+  const create = { toolName: 'create', toolArgs: { path: path.join(data, 'notes.md'), file_text: 'You should simply restart the service.\n' } };
+  assert.deepEqual(run(after('create')[0], create), [0, '', '']);
+  assert.deepEqual(run(after('skill')[0], { toolName: 'skill', toolArgs: { skill: 'cyber-simple-english' } }), [0, '', '']);
+  assert.deepEqual(fs.readdirSync(path.join(data, 'sessions')), ['s1']);
+  const report = run(after('create')[0], create);
+  assert.deepEqual([report[0], report[2]], [0, '']);
+  assert.match(JSON.parse(report[1]).additionalContext, /^cyber-simple-english: notes\.md has /);
+  assert.deepEqual(run(after('create')[0], create, { CYBER_SIMPLE_ENGLISH_CHECKS: 'off' }), [0, '', '']);
+  // Copilot CLI shows the stderr of a hook that exits with status 2 to the user. A system with no node or python3 stays quiet.
+  for (const hook of [hooks.sessionStart[0], ...hooks.postToolUse]) {
+    assert.deepEqual(run(hook, create, { PATH: path.join(data, 'no-such-directory') }), [0, '', ''], hook.bash);
+  }
 });
 
 test('the OpenCode plugin checks a Markdown file after a write or an edit', async () => {

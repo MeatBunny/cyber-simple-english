@@ -17,7 +17,10 @@ cyber-simple-english skill and the write follows, because the checks of the
 Claude Code plugin run only after the skill loads. Codex has no Skill tool: when
 its session text names the skill directory, the first answer is a shell command
 that reads SKILL.md there, and the write is an apply_patch call. Gemini CLI offers
-the activate_skill tool: the first answer loads the skill with it.
+the activate_skill tool: the first answer loads the skill with it. Copilot CLI
+offers the skill tool: the first answer loads the skill with it. Copilot CLI gives
+a model of the Codex family apply_patch as a custom tool in place of its create
+tool, and the write is then a call of that tool.
 Every other request gets a short text. The final text has a filler opener and
 closer, so the reply check flags it too.
 
@@ -52,8 +55,8 @@ PATCH = "*** Begin Patch\n*** Add File: out.md\n" + "".join("+" + line + "\n" fo
 def tool_specs(tools):
     """(name, type, properties) of each tool: Anthropic, Chat Completions, Responses or Gemini."""
     for tool in tools or []:
-        # Chat Completions nests the tool under "function", Gemini lists it under "functionDeclarations".
-        for spec in tool.get("functionDeclarations") or [tool.get("function", tool)]:
+        # Chat Completions nests the tool under "function" or "custom", Gemini lists it under "functionDeclarations".
+        for spec in tool.get("functionDeclarations") or [tool.get("function") or tool.get("custom") or tool]:
             schema = spec.get("input_schema") or spec.get("parameters") or spec.get("parametersJsonSchema") or {}
             yield str(spec.get("name", "")), tool.get("type"), schema.get("properties") or {}
 
@@ -97,7 +100,11 @@ def decide(body, workdir):
     specs = list(tool_specs(body.get("tools")))
     skill = any(name == "Skill" and "skill" in props for name, kind, props in specs)
     activate = any(name == "activate_skill" and "name" in props for name, kind, props in specs)
-    steps = [("tool", "Skill", {"skill": SKILL})] * skill + [("tool", "activate_skill", {"name": SKILL.split(":")[0]})] * activate + [write]
+    # Copilot CLI names its tool "skill". The tool of OpenCode has the same name and an "id" argument.
+    copilot = any(name == "skill" and "skill" in props for name, kind, props in specs)
+    name = SKILL.split(":")[0]
+    steps = ([("tool", "Skill", {"skill": SKILL})] * skill + [("tool", "activate_skill", {"name": name})] * activate
+             + [("tool", "skill", {"skill": name})] * copilot + [write])
     # The session text of the Codex hook names the skill directory.
     directory = re.search(r"it reads two files in (\S+): SKILL\.md", json.dumps(body))
     if directory and any(name == "exec_command" and "cmd" in props for name, kind, props in specs):
@@ -139,8 +146,10 @@ def anthropic(body, answer):
 def openai(body, answer):
     usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
     base = {"id": "chatcmpl-fake", "created": 0, "model": body.get("model", MODEL)}
-    if answer[0] == "tool":
-        call = {"id": "call_fake_1", "type": "function", "function": {"name": answer[1], "arguments": json.dumps(answer[2])}}
+    if answer[0] != "text":
+        # A function gets its arguments as JSON. A custom tool gets its input as plain text.
+        kind, value = ("function", {"arguments": json.dumps(answer[2])}) if answer[0] == "tool" else ("custom", {"input": answer[2]})
+        call = {"id": "call_fake_1", "type": kind, kind: {"name": answer[1], **value}}
         message, finish = {"role": "assistant", "content": None, "tool_calls": [call]}, "tool_calls"
         delta = {"role": "assistant", "tool_calls": [{"index": 0, **call}]}
     else:
@@ -324,6 +333,19 @@ def self_test():
         assert events(text)[0]["choices"][0]["delta"]["content"] == FINAL, text
         status, kind, text = call("/v1/chat/completions", {"model": MODEL, "messages": [user]})
         assert json.loads(text)["choices"][0]["message"]["content"] == SHORT, text
+        copilot_tools = [{"type": "function", "function": {"name": "skill", "parameters": {"properties": {"skill": {}}}}},
+                         {"type": "custom", "custom": {"name": "apply_patch", "format": {"type": "grammar"}}}]
+        calls = []
+        for results in range(3):
+            text = call("/v1/chat/completions", {"model": MODEL, "tools": copilot_tools, "messages": [user] + [tool] * results})[2]
+            calls.append(json.loads(text)["choices"][0]["message"])
+        assert calls[0]["tool_calls"] == [{"id": "call_fake_1", "type": "function", "function": {"name": "skill", "arguments": json.dumps({"skill": "cyber-simple-english"})}}], calls[0]
+        assert calls[1]["tool_calls"] == [{"id": "call_fake_1", "type": "custom", "custom": {"name": "apply_patch", "input": PATCH}}], calls[1]
+        assert calls[2]["content"] == FINAL, calls[2]
+        # The skill tool of OpenCode takes an "id". It gets no skill call.
+        oc_tools = [{"type": "function", "function": {"name": "skill", "parameters": {"properties": {"id": {}}}}}, oc_write]
+        text = call("/v1/chat/completions", {"model": MODEL, "tools": oc_tools, "messages": [user]})[2]
+        assert json.loads(text)["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "write", text
         assert json.loads(call("/v1/models", method="GET")[2])["data"][0]["id"] == MODEL
 
         fn_write = {"type": "function", "name": "create", "parameters": {"properties": {"path": {}, "file_text": {}}}}
@@ -381,7 +403,7 @@ def self_test():
 
         server.shutdown()
         lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        assert len(lines) == 30, len(lines)
+        assert len(lines) == 34, len(lines)
         assert lines[0]["path"] == "/v1/messages?beta=true" and lines[0]["body"]["tools"] == [claude_write], lines[0]
         assert all(k.lower() not in SECRET_HEADERS for line in lines for k in line["headers"]), lines
         assert lines[-1]["path"] == "/other" and lines[-1]["method"] == "GET", lines[-1]

@@ -25,6 +25,20 @@
         "bash": "command -v node >/dev/null || exit 0; node \"${COPILOT_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --copilot",
         "timeoutSec": 5
       }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "matcher": "skill",
+        "bash": "command -v node >/dev/null || exit 0; node \"${COPILOT_PLUGIN_ROOT}/src/hooks/cyber-simple-english-activate.js\" --copilot-skill",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "matcher": "create|edit|apply_patch",
+        "bash": "command -v python3 >/dev/null || exit 0; python3 -B \"${COPILOT_PLUGIN_ROOT}/src/hooks/lint_hook.py\"",
+        "timeoutSec": 10
+      }
     ]
   }
 }

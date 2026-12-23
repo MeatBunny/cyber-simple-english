@@ -602,6 +602,109 @@ def test_the_gemini_reply_check_warns_the_user_and_does_not_retry_the_turn():
         assert run(after, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": "off"}) == (0, "", "")
         assert "systemMessage" in run({**after, "session_id": "s2"}, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": "on"})[1]
 
+def copilot(tool, args, **event):
+    """A postToolUse event as Copilot CLI sends it. create and edit have their own argument names."""
+    return {"sessionId": "s1", "timestamp": 1704614400000, "cwd": "/", "toolName": tool, "toolArgs": args,
+            "toolResult": {"resultType": "success", "textResultForLlm": "ok"}, **event}
+
+def copilot_context(result):
+    """The report as Copilot CLI reads it: additionalContext at the top level, exit status 0, nothing on stderr."""
+    code, out, err = result
+    assert code == 0 and err == "", (code, err)
+    if not out:
+        return ""
+    output = json.loads(out)
+    assert list(output) == ["additionalContext"], out
+    return output["additionalContext"]
+
+def test_a_copilot_create_of_a_new_file_gets_the_same_report_as_in_claude_code():
+    with tempfile.TemporaryDirectory() as d:
+        path = write_slop(d)
+        text = copilot_context(run(copilot("create", {"path": path, "file_text": SLOP})))
+        relative = copilot_context(run(copilot("create", {"path": "notes.md", "file_text": SLOP}, cwd=d)))
+        claude = run(post(path))[2]
+        event = copilot("create", {"path": path, "file_text": "It has been done.\n"})
+        pathlib.Path(path).write_text("It has been done.\n", encoding="utf-8")
+        assert run(event) == (0, "", "")
+        tense = copilot_context(run(event, env={"CYBER_SIMPLE_ENGLISH_STRICT": "1"}))
+    assert text.startswith("cyber-simple-english: notes.md has ") and "line 1, banned_modal: should" in text, text
+    assert text.endswith("The listed text does not follow the Cyber Simple English rules."
+                         " The agent corrects these findings only in the text that the agent wrote."), text
+    assert relative == text and claude == text + "\n" and "line 1, perfect_tense: has been" in tense, (relative, claude, tense)
+
+def test_a_copilot_edit_of_one_line_reports_only_that_line():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "notes.md")
+        path.write_text(OLD + "You might wait.\n\nIt is robust.\n", encoding="utf-8")
+        edit = {"path": str(path), "old_str": "Wait.", "new_str": "You might wait."}
+        text = copilot_context(run(copilot("edit", edit)))
+        path.write_text(OLD + "Wait for the scan.\n\nIt is robust.\n", encoding="utf-8")
+        assert run(copilot("edit", {**edit, "new_str": "Wait for the scan."})) == (0, "", "")
+    assert text.startswith("cyber-simple-english: the new text in notes.md has 1 STE violations and 0 cyber term(s)"), text
+    assert "line 5, banned_modal: might" in text, text
+    assert "line 1" not in text and "robust" not in text and "remediate" not in text, text
+
+def test_a_copilot_edit_names_the_protected_items_that_it_removed():
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d, "steps.md")
+        path.write_text("Read the log on port 22.\nRestart the service.\n", encoding="utf-8")
+        text = copilot_context(run(copilot("edit", {"path": str(path), "old_str": "Run `systemctl restart sshd` to restart the service.",
+                                                    "new_str": "Restart the service."})))
+    assert text.startswith("cyber-simple-english: the edit removed 1 protected item(s) from steps.md."), text
+    assert "removed: systemctl restart sshd" in text and "removed: 22" not in text, text
+
+def test_a_copilot_patch_gets_the_report_of_a_codex_patch():
+    """Copilot CLI gives a model of the Codex family the apply_patch tool. Its argument is the patch, as plain text."""
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(write_slop(d))
+        add = "*** Add File: notes.md\n+" + SLOP
+        added = copilot_context(run(copilot("apply_patch", f"*** Begin Patch\n{add}*** End Patch\n", cwd=d)))
+        assert added == context(run(patch(add, cwd=d))) and added.startswith("cyber-simple-english: notes.md has "), added
+        path.write_text(OLD + "You might wait.\n\nIt is robust.\n", encoding="utf-8")
+        update = "*** Update File: notes.md\n@@\n Then remediate the host.\n \n-Wait.\n+You might wait.\n \n It is robust.\n"
+        text = copilot_context(run(copilot("apply_patch", f"*** Begin Patch\n{update}*** End Patch\n", cwd=d)))
+        for args in (None, 7, [], {}, {"patch": add}, "*** Begin Patch\n*** Add File: tool.py\n+x = 1\n*** End Patch\n"):
+            assert run(copilot("apply_patch", args, cwd=d)) == (0, "", ""), args
+    assert text.startswith("cyber-simple-english: the new text in notes.md has 1 STE violations and 0 cyber term(s)"), text
+    assert "line 5, banned_modal: might" in text and "line 1" not in text and "robust" not in text, text
+
+def test_a_copilot_event_gets_no_report_for_other_files_and_excluded_paths():
+    with tempfile.TemporaryDirectory() as d:
+        create = lambda path: copilot("create", {"path": path, "file_text": SLOP}, cwd=d)
+        assert run(create(write_slop(d, "tool.py"))) == (0, "", "")
+        assert run(create(write_slop(pathlib.Path(d, ".claude"), "MEMORY.md"))) == (0, "", "")
+        assert run(create(write_slop(d)), env={"CYBER_SIMPLE_ENGLISH_LINT_EXCLUDE": f"{d}/*"}) == (0, "", "")
+        assert run(create("missing.md")) == (0, "", "")
+        assert run(copilot("view", {"path": write_slop(d)})) == (0, "", "")
+        for args in (None, "text", "{", 7, [], {}, {"file_text": SLOP}, {"path": None}, {"path": 7}, {"path": "notes.md", "new_str": 7}):
+            assert run(copilot("create", args, cwd=d)) == (0, "", ""), args
+        assert run({"toolName": "create"}) == (0, "", "") and run({"toolName": 7, "toolArgs": {"path": write_slop(d)}}) == (0, "", "")
+
+def load_copilot_skill(data, name, session="s1", **event):
+    """Run the activation script as Copilot CLI does after a call of its skill tool."""
+    event = copilot("skill", {"skill": name}, sessionId=session, **event)
+    r = subprocess.run(["node", str(ACTIVATE), "--copilot-skill"], input=json.dumps(event), capture_output=True, text=True,
+                       check=True, env={**os.environ, "CLAUDE_PLUGIN_DATA": data})
+    assert (r.stdout, r.stderr) == ("", ""), r
+
+def test_the_copilot_file_check_is_off_until_the_agent_loads_the_skill():
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as data:
+        event = copilot("create", {"path": write_slop(d), "file_text": SLOP})
+        env = {"CYBER_SIMPLE_ENGLISH_CHECKS": "", "CLAUDE_PLUGIN_DATA": data}
+        assert run(event, env=env) == (0, "", "")
+        load_copilot_skill(data, "skill-creator")
+        load_copilot_skill(data, "cyber-simple-english", "s2")
+        load_copilot_skill(data, "cyber-simple-english", toolName="view")
+        assert run(event, env=env) == (0, "", "")
+        load_copilot_skill(data, "cyber-simple-english")
+        assert "notes.md has" in copilot_context(run(event, env=env))
+        for value, on in (("on", True), ("off", False), ("", True)):
+            assert bool(copilot_context(run(event, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
+        for value, on in (("on", True), ("off", False), ("", False)):
+            other = {**event, "sessionId": "s3"}
+            assert bool(copilot_context(run(other, env={**env, "CYBER_SIMPLE_ENGLISH_CHECKS": value}))) == on, value
+        assert run(event, env={**env, "CLAUDE_PLUGIN_DATA": ""}) == (0, "", "")
+
 def test_garbage_stdin_exits_zero():
     r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)
     assert r.returncode == 0

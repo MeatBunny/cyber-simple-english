@@ -9,7 +9,8 @@ const path = require('node:path');
 // "--cyber" below). In both, it marks the session where the skill loads (see
 // "--skill-read" for Codex). The Gemini CLI extension has its session text in a
 // context file, and its AfterTool hook marks the session with "--skill-activated".
-// The Copilot CLI plugin gets its session text with "--copilot".
+// The Copilot CLI plugin gets its session text with "--copilot", and its
+// postToolUse hook marks the session with "--copilot-skill".
 //
 // Codex skips a hook that the user did not trust, with no warning. An unattended
 // run with no interactive start needs `codex exec --dangerously-bypass-hook-trust`.
@@ -131,12 +132,26 @@ function skillActivated(input) {
   }
 }
 
+// Copilot CLI loads the skill with its skill tool. postToolUse runs after a tool
+// that succeeded. It gives the name of the skill in toolArgs.skill and the session in sessionId.
+function copilotSkill(input) {
+  try {
+    const event = JSON.parse(input);
+    const loaded = event.toolName === 'skill' && /(^|[/:])cyber-simple-english$/.test(event.toolArgs.skill);
+    return loaded ? { session_id: event.sessionId } : null;
+  } catch (error) {
+    // No stdin or not an event.
+    return null;
+  }
+}
+
 // The file check and the reply check (lint_hook.py) run only in a session where
 // the skill loaded. The mark is an empty file with the name of the session id,
 // in the plugin's data directory, which Claude Code keeps across a resume and a
 // plugin update. Codex gives its own data directory under the same name, and the
 // hook commands of the Gemini CLI extension set the name to a directory in the
-// home directory of the user. A mark that no skill load renewed for SESSION_DAYS
+// home directory of the user. Copilot CLI gives the data directory of the plugin
+// under the same name. A mark that no skill load renewed for SESSION_DAYS
 // goes, so the directory stays small. On an error there is no mark, and the
 // checks stay off.
 const SESSION_DAYS = 30;
@@ -199,6 +214,10 @@ function main() {
     recordSession(process.env.CLAUDE_PLUGIN_DATA, skillActivated(readFirstFile([0])));
     return;
   }
+  if (args[0] === '--copilot-skill') {
+    recordSession(process.env.CLAUDE_PLUGIN_DATA, copilotSkill(readFirstFile([0])));
+    return;
+  }
   if (args[0] === '--copilot') {
     process.stdout.write(JSON.stringify({ additionalContext: COPILOT_TEXT }));
     return;
@@ -213,6 +232,7 @@ if (require.main === module) {
 module.exports = {
   MAX_CHARS,
   CYBER_PARTS,
+  copilotSkill,
   cyberEvent,
   cyberPart,
   cyberParts,

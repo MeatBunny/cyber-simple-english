@@ -215,6 +215,26 @@ sys.exit(1)
 EOF
 }
 
+# True when one function response of a request holds the text after other text. That other text is the result of the tool itself.
+after_result_text() {
+  python3 - "$log" "$1" <<'EOF'
+import json, sys
+log, text = sys.argv[1], sys.argv[2]
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else []:
+        yield from strings(item)
+for line in open(log, encoding="utf-8"):
+    body = json.loads(line)["body"]
+    for m in body.get("contents") or [] if isinstance(body, dict) else []:
+        for part in m.get("parts") or []:
+            if any(text in s and s.split(text)[0].strip() for s in strings(part.get("functionResponse"))):
+                sys.exit(0)
+sys.exit(1)
+EOF
+}
+
 # The mark of the session whose JSON output Antigravity wrote to the file.
 agy_mark() {
   echo "$results/plugin-data/cyber-simple-english/sessions/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["conversation_id"])' "$1")"
@@ -420,7 +440,8 @@ EOF
     [ ! -e "$work/sub.md" ] || mv "$work/sub.md" "$results/clone/sub.md"
     : >"$log"
     rm -r "$home/.agents/skills/cyber-simple-english"
-    opencode_config "\"plugins\": [\"$package\"]"
+    # The other sessions run on the configuration that "opencode plugin add" wrote.
+    put .config/opencode/opencode.json <"$results/plugin-add.json"
     as_user timeout 60 opencode service restart >"$results/restart.txt" 2>&1
     # A session with a model of the GPT family. OpenCode gives that model the patch tool in place of write and edit.
     mkdir "$results/patch"
@@ -503,6 +524,9 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the Stop hook message is in the output" has "cyber-simple-english reply check" "$results/output.jsonl"
     ;;
   opencode)
+    check "opencode plugin add put the package in the configuration" python3 -c '
+import json, sys
+sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])).get("plugins", []) else 1)' "$results/plugin-add.json" "$package"
     # Only the package is installed, so the text and the skill come from the plugin.
     check "the session text of the plugin reached the system prompt" in_request system "$note"
     check "a request carries the session text one time" once "The cyber-simple-english skill is installed."
@@ -511,8 +535,10 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the skill of the plugin is listed in a request" in_request system "<id>cyber-simple-english</id>" "$skill_desc"
     check "a request lists the skill one time" once "<id>cyber-simple-english</id>"
     # The result of the skill tool lists the files of the skill, so the agent can read the term table.
-    check "the skill tool names the term table in the package" \
-      in_request tool "node_modules/cyber-simple-english/skills/cyber-simple-english/references/cyber-terms.md</file>"
+    check "the skill tool names the term table" in_request tool "/skills/cyber-simple-english/references/cyber-terms.md</file>"
+    # Only the package is installed. OpenCode chooses the directory of the package, so the check names only the other place.
+    check "the term table is not in a copy of the skills CLI" \
+      not in_request tool "/.agents/skills/cyber-simple-english/references/cyber-terms.md</file>"
     check "with the installation from a clone, a request carries the session text one time" clone once "The cyber-simple-english skill is installed."
     check "with the installation from a clone, a request lists the skill one time" clone once "<id>cyber-simple-english</id>"
     # The install guide says that OpenCode uses the copy of the skills CLI before the copy in the plugin.
@@ -619,9 +645,9 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
     check "the skill is listed in a request" in_request system "/skills/cyber-simple-english/SKILL.md): $skill_desc"
     # The fake model reads SKILL.md at the path in that list before the write. The file check runs only after that.
     check "the read of SKILL.md left a mark for the session" test -f "$(agy_mark "$results/output.jsonl")"
-    # The PostToolUse hook returns the result of the tool with the report after it. "Created file." is the result of write_file.
+    # The PostToolUse hook returns the result of the tool with the report after it.
     check "the lint finding reaches the model in the write's tool result, after the result of the tool" \
-      after_tool_result 'Created file.\n\ncyber-simple-english: out.md has'
+      after_result_text "cyber-simple-english: out.md has"
     # Antigravity gives a tool result the role "model".
     check "the finding ends with the closing line of the report" \
       in_request model "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."

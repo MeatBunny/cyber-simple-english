@@ -141,6 +141,22 @@ copilot_mark() {
 }
 # Runs a check on the requests of the Copilot CLI session that wrote the file with apply_patch.
 patched() { local log=$results/patch/requests.jsonl; "$@"; }
+# result_of TOOL TEXT...: true when one request holds a call of the tool, and the result of that call carries every text.
+result_of() {
+  python3 - "$log" "$@" <<'EOF'
+import json, sys
+log, name, texts = sys.argv[1], sys.argv[2], sys.argv[3:]
+for line in open(log, encoding="utf-8"):
+    body = json.loads(line)["body"]
+    messages = body.get("messages") or [] if isinstance(body, dict) else []
+    # A function call has its name under "function", and a call of a custom tool under "custom".
+    calls = [c for m in messages for c in m.get("tool_calls") or [] if (c.get("function") or c.get("custom") or {}).get("name") == name]
+    for m in messages:
+        if m.get("role") == "tool" and m.get("tool_call_id") in [c.get("id") for c in calls] and all(json.dumps(t)[1:-1] in json.dumps(m) for t in texts):
+            sys.exit(0)
+sys.exit(1)
+EOF
+}
 
 # The OpenCode plugin as a package in a git repository, as "opencode plugin add" takes it.
 package=git+file://$home/repo
@@ -564,8 +580,10 @@ sys.exit(0 if "cyber-simple-english" in names and not init.get("plugin_errors") 
       in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     check "with a model of the Codex family, the agent wrote out.md with apply_patch in a session that has a mark" \
       test -s "$results/patch/out.md" -a -f "$(copilot_mark "$results/patch/output.jsonl")"
+    # The fake model prefers create. An apply_patch call shows that Copilot CLI did not offer create to that model.
+    check "in that session, the agent called apply_patch" patched result_of apply_patch
     check "the lint finding reaches that model in the tool result of the apply_patch call" \
-      patched in_request tool "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
+      patched result_of apply_patch "cyber-simple-english: out.md has" "The agent corrects these findings only in the text that the agent wrote."
     ;;
   goose)
     check "the skill name and description are in the system prompt" in_request system "cyber-simple-english" "$skill_desc"

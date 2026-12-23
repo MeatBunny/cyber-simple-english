@@ -438,9 +438,11 @@ test('the Copilot CLI plugin gives the session text, marks the session after the
   assert.deepEqual([report[0], report[2]], [0, '']);
   assert.match(JSON.parse(report[1]).additionalContext, /^cyber-simple-english: notes\.md has /);
   assert.deepEqual(run(after('create')[0], create, { CYBER_SIMPLE_ENGLISH_CHECKS: 'off' }), [0, '', '']);
-  // Copilot CLI shows the stderr of a hook that exits with status 2 to the user. A system with no node or python3 stays quiet.
+  // Copilot CLI shows the stderr of a hook that exits with status 2 to the user. A system with no node or python3 stays quiet,
+  // and so does a hook that gets no path of the plugin.
   for (const hook of [hooks.sessionStart[0], ...hooks.postToolUse]) {
     assert.deepEqual(run(hook, create, { PATH: path.join(data, 'no-such-directory') }), [0, '', ''], hook.bash);
+    assert.deepEqual(run(hook, create, { COPILOT_PLUGIN_ROOT: '' }), [0, '', ''], hook.bash);
   }
 });
 

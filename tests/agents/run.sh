@@ -35,6 +35,9 @@ node=$(command -v node) || { echo "run.sh needs Node.js on root's PATH" >&2; exi
   || { echo "run.sh needs Node.js 22.20 or later" >&2; exit 2; }
 rm -rf "$results"
 mkdir -p "$results"
+# The boot times of the machine, as a record for work on the setup time.
+{ echo "uptime at the start of run.sh: $(cut -d' ' -f1 /proc/uptime) s" && systemd-analyze && systemd-analyze blame | sed -n 1,20p; } \
+  >"$results/boot.txt" 2>&1 || echo "exit status $?" >>"$results/boot.txt"
 chmod -R a+rX "$tree"
 id "$user" >/dev/null 2>&1 || useradd --no-create-home --home-dir "$home" --shell /bin/bash "$user"
 rm -rf "$home"

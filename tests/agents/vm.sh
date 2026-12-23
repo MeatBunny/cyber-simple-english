@@ -217,17 +217,27 @@ remote() {
 }
 
 [ $# -gt 0 ] || set -- claude opencode codex gemini copilot goose agy
+agents=("$@")
 run_id=$(date +%Y%m%d-%H%M%S)
 out=$root/scratch/agent-tests/$run_id
 mkdir -p "$out"
 echo "run $run_id: $*, results in $out"
 
+# Appends the time of one step to times.txt in the results of the agent.
+mark() { echo "$(date +%T.%3N) $2" >>"$out/$1/times.txt"; } # agent step
+
 building=0 finished=0
 trap 'exit 2' INT TERM HUP
 finish() { # at exit: cleans up on the host, then closes the SSH connection
-  local status=$?
+  local status=$? agent
   [ "$finished" = 1 ] || status=2
-  { [ "$building" = 0 ] || remote drop cse-golden; } && remote clean "$run_id" || status=2
+  if { [ "$building" = 0 ] || remote drop cse-golden; } && remote clean "$run_id"; then
+    for agent in "${agents[@]}"; do
+      [ ! -d "$out/$agent" ] || mark "$agent" "VM destroyed"
+    done
+  else
+    status=2
+  fi
   ! ssh -q -o ControlPath="$ctl/s" -O check "$HOST" 2>/dev/null || ssh -q -o ControlPath="$ctl/s" -O exit "$HOST" || status=2
   rm -rf "$ctl"
   exit "$status"
@@ -244,17 +254,22 @@ remote busy $#
 one() { # agent: 0 pass, 10 test failure, anything else a broken run
   local agent=$1 name=cse-$run_id-$1 rc=0
   mkdir -p "$out/$agent"
+  mark "$agent" "VM start"
   remote start "$run_id" "$agent"
+  mark "$agent" "VM running"
   remote wait_ssh "$name"
+  mark "$agent" "SSH up"
   remote guest "$name" sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer unattended-upgrades </dev/null
   git -C "$root" ls-files -z | tar -C "$root" --null -T - -cf - | remote guest "$name" 'sudo mkdir -p /opt/cse && sudo tar -x -C /opt/cse'
+  mark "$agent" "test start"
   remote guest "$name" sudo timeout 20m /opt/cse/tests/agents/run.sh "$agent" </dev/null >"$out/$agent/run.log" 2>&1 || rc=$?
+  mark "$agent" "test end"
   remote guest "$name" sudo tar -C /var/tmp/cse-results -cf - . </dev/null | tar -x -C "$out/$agent"
+  mark "$agent" "results collected"
   [ $rc = 1 ] && return 10
   return $rc
 }
 
-agents=("$@")
 pids=()
 for agent in "${agents[@]}"; do
   one "$agent" &

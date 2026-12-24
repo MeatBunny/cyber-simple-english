@@ -18,7 +18,7 @@ description: |
 license: MIT
 compatibility: claude-code codex opencode antigravity gemini-cli github-copilot goose
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   standard: ASD-STE100 Issue 9 (2025-01-15)
 ---
 
